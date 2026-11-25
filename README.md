@@ -103,6 +103,7 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 
 ## 待办
 
+- [ ] 实际测试路线 1。作者目前没有 API key，所以 `analyze` 还没有真正调用过 Claude API。要确认的是：在 beta 流式接口上，`fallbacks: 'default'` 和 `output_config.format` 能不能一起使用。
 - [ ] 审核页改用 React + Primer React，再用 Vite 打包成单文件。现在的审核页没有用框架，只是照着 Primer 的颜色和尺寸手写了样式。满足下面任意一条时，做这项改动：
   - 页面要加更多交互，例如多人同时审核、筛选、键盘快捷键面板。
   - 外观要和 GitHub 完全一致，直接用 Primer 的组件。
