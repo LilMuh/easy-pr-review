@@ -11,6 +11,7 @@ const step = obj({
   file: { type: 'string', description: '文件在仓库中的路径' },
   start: { type: 'integer', description: '当前行范围的第一行，head 上的行号' },
   end: { type: 'integer', description: '当前行范围的最后一行' },
+  line: { type: 'integer', description: '断点停在哪一行，在 start 和 end 之间。start 到 end 是这一步涉及的代码，line 是执行停住的那一行' },
   anchor: { type: 'string', description: 'start 那一行的原文（去掉行首空格），用来校正行号' },
   title: { type: 'string', description: '步骤标题，一个短句' },
   text: { type: 'string', description: '这一步做什么，用 STE 短句' },

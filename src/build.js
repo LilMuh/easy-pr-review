@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseHunks } from './diff.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -18,12 +19,14 @@ export function fixStep(step, lines) {
   const anchor = step.anchor.trim();
   const span = Math.max(0, step.end - step.start);
   const at = (n) => n >= 1 && n <= lines.length && lines[n - 1].includes(anchor);
-  if (!anchor || at(step.start)) return { ...step, end: Math.min(step.start + span, lines.length) };
+  // line 记的是相对 start 的位置，校正 start 时一起移动
+  const off = Math.min(Math.max((step.line ?? step.start) - step.start, 0), span);
+  if (!anchor || at(step.start)) return { ...step, end: Math.min(step.start + span, lines.length), line: step.start + off };
 
   // 从 start 向两边找最近的 anchor
   for (let d = 1; d < lines.length; d++) {
     for (const n of [step.start - d, step.start + d]) {
-      if (at(n)) return { ...step, start: n, end: Math.min(n + span, lines.length), moved: n - step.start };
+      if (at(n)) return { ...step, start: n, end: Math.min(n + span, lines.length), line: n + off, moved: n - step.start };
     }
   }
   return { ...step, missing: true };
@@ -99,8 +102,13 @@ export function buildPage(dir, flowsDoc) {
       const added = new Set(info.added);
       const commentable = new Set(info.commentable);
       const out = (files[s.file] ||= {
-        isNew: info.status === 'added', additions: info.additions, deletions: info.deletions, lines: {},
+        isNew: info.status === 'added', additions: info.additions, deletions: info.deletions, lines: {}, removed: {},
       });
+      const from = Math.max(1, s.start - WINDOW), to = Math.min(lines.length, s.end + WINDOW);
+      // 删除的行按它后面那一行归组；文件末尾删除的行归到最后一行之后
+      for (const r of info.removed || []) {
+        if (r.before >= from && r.before <= to + 1) (out.removed[r.before] ||= {})[r.old] = r.text;
+      }
       for (let n = Math.max(1, s.start - WINDOW); n <= Math.min(lines.length, s.end + WINDOW); n++) {
         out.lines[n] = [added.has(n) && !out.isNew ? '+' : ' ', lines[n - 1], commentable.has(n) ? 1 : 0];
       }
@@ -119,6 +127,21 @@ export function buildPage(dir, flowsDoc) {
     _checks: patches((f) => ['test', 'auto'].includes(f.tier)),
     _uncovered: hash(JSON.stringify(uncovered)),
   };
+
+  // 改动对照：detail 和 entry 文件的每个改动块，标出它属于哪些步骤
+  const hunks = meta.files.filter((f) => ['detail', 'entry'].includes(f.tier) && f.patch).map((f) => ({
+    path: f.path,
+    hunks: parseHunks(f.patch).map((h) => {
+      const nos = h.rows.map((r) => r[2]).filter((n) => n !== null);
+      const lo = Math.min(...nos), hi = Math.max(...nos);
+      const steps = [];
+      for (const flow of flows) {
+        flow.steps.forEach((s, n) => { if (s.file === f.path && s.start <= hi && s.end >= lo) steps.push({ flow: flow.id, n, title: flow.title }); });
+      }
+      return { ...h, steps };
+    }),
+  }));
+  itemFps._diff = patches((f) => ['detail', 'entry'].includes(f.tier));
 
   const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')
     .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
@@ -142,6 +165,7 @@ export function buildPage(dir, flowsDoc) {
       uncovered,
       files,
       itemFps,
+      hunks,
     },
     problems,
   };

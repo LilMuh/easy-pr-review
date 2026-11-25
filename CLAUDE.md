@@ -24,7 +24,7 @@ node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发�
 ## 代码结构
 
 - `src/github.js`：通过 `gh` 读 PR、文件内容和评论，发评论，设置状态检查。
-- `src/diff.js`：解析 patch，得到新增行、可以评论的行和新增块。
+- `src/diff.js`：解析 patch，得到新增行、可以评论的行、新增块和删除的行；`parseHunks` 给「改动对照」拆出改动块。
 - `src/classify.js`：按规则给文件分级（auto、test、skim、entry、detail）。仓库的规则和默认规则合并。
 - `src/prepare.js`：写出上下文包：`pr.json`、`src/`、`context.md`、`instructions.md`、`schema.json`。
 - `src/analyze.js`：路线 1 的 Claude API 调用。
