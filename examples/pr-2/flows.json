@@ -1,0 +1,1450 @@
+{
+  "terms": [
+    {
+      "word": "token",
+      "text": "serve 每次启动时生成的随机字符串。本地服务只接受带有它的请求。"
+    },
+    {
+      "word": "Host",
+      "text": "请求头中的目标地址。本地服务只接受 127.0.0.1 和 localhost。"
+    },
+    {
+      "word": "DNS 重绑定",
+      "text": "攻击者把自己的域名解析到 127.0.0.1，让浏览器认为它和本地服务同源。"
+    },
+    {
+      "word": "规则文件",
+      "text": "被审仓库根目录的 .easy-pr-review.json。"
+    },
+    {
+      "word": "默认规则",
+      "text": "src/classify.js 中的 DEFAULT_RULES。"
+    },
+    {
+      "word": "指纹",
+      "text": "由文件名和代码算出的 12 位十六进制。代码不变，指纹就不变。"
+    },
+    {
+      "word": "示例值",
+      "text": "token、指纹和请求记录都是示例值。"
+    }
+  ],
+  "actors": [
+    {
+      "name": "审核页",
+      "kind": "client"
+    },
+    {
+      "name": "其他网站",
+      "kind": "external"
+    },
+    {
+      "name": "easy-pr-review",
+      "kind": "service"
+    },
+    {
+      "name": "GitHub",
+      "kind": "external"
+    },
+    {
+      "name": "localStorage",
+      "kind": "db"
+    }
+  ],
+  "map": [
+    {
+      "flow": "serve-guard",
+      "who": "审核页发请求",
+      "entry": "serve <dir>",
+      "external": "GitHub：评论和状态检查",
+      "data": "拒绝没有 token 或 Host 不对的请求"
+    },
+    {
+      "flow": "rules",
+      "who": "用户运行 prepare",
+      "entry": "prepare <PR链接>",
+      "external": "GitHub：读规则文件",
+      "data": "规则文件和默认规则合并"
+    },
+    {
+      "flow": "progress",
+      "who": "作者推了新 commit",
+      "entry": "render <dir>，打开审核页",
+      "external": "—",
+      "data": "localStorage 中的进度"
+    }
+  ],
+  "flows": [
+    {
+      "id": "serve-guard",
+      "title": "本地服务只接受审核页的请求",
+      "trigger": "serve <dir> --status",
+      "what": "serve 每次启动时生成随机 token，只写进它返回的页面。服务检查 Host 和 token。其他网站不能用审核人的 GitHub 账户发评论，也不能改状态检查。",
+      "chain": [
+        {
+          "text": "生成 token",
+          "kind": "code"
+        },
+        {
+          "text": "审核页带 token",
+          "kind": "code"
+        },
+        {
+          "text": "检查 Host 和 token",
+          "kind": "code"
+        },
+        {
+          "text": "GitHub：评论和状态",
+          "kind": "external"
+        }
+      ],
+      "files": [
+        "src/server.js",
+        "template/review.html",
+        "bin/cli.js"
+      ],
+      "steps": [
+        {
+          "file": "bin/cli.js",
+          "start": 65,
+          "end": 68,
+          "anchor": "async function startServer(dir, args) {",
+          "title": "启动本地服务",
+          "text": "用户运行 serve --status。serve 现在返回 url 和 server 两个值。startServer 只用 url。",
+          "kind": "normal",
+          "stack": [
+            "startServer",
+            "main"
+          ],
+          "vars": [
+            {
+              "name": "port",
+              "value": "4173"
+            },
+            {
+              "name": "status",
+              "value": "true"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/server.js",
+          "start": 30,
+          "end": 32,
+          "anchor": "// token 每次启动随机生成，只写进 serve 返回的页面。别的网站读不到这个页面，所以拿不到 token。",
+          "title": "生成 token",
+          "text": "serve 每次启动时生成一个 16 字节的随机 token，写进页面数据。磁盘上的 review.html 由 render 生成，不含 token。",
+          "kind": "new",
+          "stack": [
+            "serve",
+            "startServer"
+          ],
+          "vars": [
+            {
+              "name": "token",
+              "value": "\"9c1e04b7…（32 位十六进制）\""
+            },
+            {
+              "name": "mode",
+              "value": "{ serve: true, status: true, token }"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/server.js",
+          "start": 33,
+          "end": 34,
+          "anchor": "// 只接受这两个 Host。这样，把自己的域名解析到 127.0.0.1 的网站（DNS 重绑定）也会被拒绝。",
+          "title": "允许的 Host",
+          "text": "服务只接受两个 Host：127.0.0.1:4173 和 localhost:4173。",
+          "kind": "new",
+          "stack": [
+            "serve",
+            "startServer"
+          ],
+          "vars": [
+            {
+              "name": "hosts",
+              "value": "{ 127.0.0.1:4173, localhost:4173 }"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/server.js",
+          "start": 71,
+          "end": 72,
+          "anchor": "await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));",
+          "title": "返回 url 和 server",
+          "text": "serve 返回 server，这样测试可以在结束时关闭服务。",
+          "kind": "normal",
+          "stack": [
+            "serve",
+            "startServer"
+          ],
+          "vars": [
+            {
+              "name": "url",
+              "value": "\"http://127.0.0.1:4173/\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 256,
+          "end": 257,
+          "anchor": "// serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。",
+          "title": "页面读出 token",
+          "text": "审核页从页面数据中读出 token，放进 API_HEADERS。页面发给本地服务的每个请求都用 API_HEADERS。直接打开 review.html 时，token 是空字符串，页面也不调用本地服务。",
+          "kind": "new",
+          "stack": [
+            "（页面加载）"
+          ],
+          "vars": [
+            {
+              "name": "D.mode.token",
+              "value": "\"9c1e04b7…（32 位十六进制）\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 598,
+          "end": 606,
+          "anchor": "async function loadComments() {",
+          "title": "读取已有评论",
+          "text": "页面打开后读取 PR 上的行评论。请求带有 X-EPR-Token。",
+          "kind": "normal",
+          "stack": [
+            "loadComments",
+            "（页面加载）"
+          ],
+          "vars": [],
+          "move": {
+            "from": "审核页",
+            "to": "easy-pr-review",
+            "payload": "GET /api/comments（带 token）"
+          },
+          "data": []
+        },
+        {
+          "file": "src/server.js",
+          "start": 43,
+          "end": 45,
+          "anchor": "if (!hosts.has(req.headers.host)) {",
+          "title": "检查 Host",
+          "text": "服务先检查 Host。审核页的请求来自 127.0.0.1:4173，检查通过。",
+          "kind": "new",
+          "stack": [
+            "（请求）"
+          ],
+          "vars": [
+            {
+              "name": "req.headers.host",
+              "value": "\"127.0.0.1:4173\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/server.js",
+          "start": 46,
+          "end": 48,
+          "anchor": "if (req.url.startsWith('/api/') && req.headers['x-epr-token'] !== token) {",
+          "title": "检查 token",
+          "text": "/api/ 下的请求必须带上正确的 token。GET / 返回页面本身，所以不检查 token。审核页的 token 正确，请求继续，返回 PR 上的评论。",
+          "kind": "new",
+          "stack": [
+            "（请求）"
+          ],
+          "vars": [
+            {
+              "name": "req.headers.host",
+              "value": "\"127.0.0.1:4173\""
+            },
+            {
+              "name": "req.headers['x-epr-token']",
+              "value": "\"9c1e04b7…\""
+            }
+          ],
+          "move": {
+            "from": "easy-pr-review",
+            "to": "GitHub",
+            "payload": "GET pulls/2/comments"
+          },
+          "data": [
+            {
+              "table": "本地服务收到的请求",
+              "cols": [
+                "来源",
+                "请求",
+                "Host",
+                "X-EPR-Token",
+                "结果"
+              ],
+              "rows": [
+                [
+                  "审核页",
+                  "GET /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ]
+              ],
+              "newRows": [
+                0
+              ],
+              "changed": []
+            }
+          ]
+        },
+        {
+          "file": "src/server.js",
+          "start": 46,
+          "end": 48,
+          "anchor": "if (req.url.startsWith('/api/') && req.headers['x-epr-token'] !== token) {",
+          "title": "分支：其他网站发来请求",
+          "text": "本例不走这个分支。审核人在浏览器中打开了其他网站，这个网站向 127.0.0.1:4173 发 POST。浏览器会发出这个请求，但那个网站读不到审核页，所以没有 token。服务返回 403，状态检查不变。",
+          "kind": "branch",
+          "stack": [
+            "（请求）"
+          ],
+          "vars": [
+            {
+              "name": "req.headers['x-epr-token']",
+              "value": "undefined"
+            }
+          ],
+          "move": {
+            "from": "其他网站",
+            "to": "easy-pr-review",
+            "payload": "POST /api/status（没有 token）"
+          },
+          "data": [
+            {
+              "table": "本地服务收到的请求",
+              "cols": [
+                "来源",
+                "请求",
+                "Host",
+                "X-EPR-Token",
+                "结果"
+              ],
+              "rows": [
+                [
+                  "审核页",
+                  "GET /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ],
+                [
+                  "其他网站",
+                  "POST /api/status",
+                  "127.0.0.1:4173",
+                  "（没有）",
+                  "403 bad token"
+                ]
+              ],
+              "newRows": [
+                1
+              ],
+              "changed": []
+            }
+          ]
+        },
+        {
+          "file": "src/server.js",
+          "start": 43,
+          "end": 45,
+          "anchor": "if (!hosts.has(req.headers.host)) {",
+          "title": "分支：DNS 重绑定",
+          "text": "本例不走这个分支。攻击者把自己的域名解析到 127.0.0.1。浏览器认为这个域名和本地服务同源，所以攻击者可以读到页面中的 token。但请求的 Host 是攻击者的域名，服务返回 403。",
+          "kind": "branch",
+          "stack": [
+            "（请求）"
+          ],
+          "vars": [
+            {
+              "name": "req.headers.host",
+              "value": "\"evil.example:4173\""
+            }
+          ],
+          "move": {
+            "from": "其他网站",
+            "to": "easy-pr-review",
+            "payload": "POST /api/status（Host: evil.example）"
+          },
+          "data": [
+            {
+              "table": "本地服务收到的请求",
+              "cols": [
+                "来源",
+                "请求",
+                "Host",
+                "X-EPR-Token",
+                "结果"
+              ],
+              "rows": [
+                [
+                  "审核页",
+                  "GET /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ],
+                [
+                  "其他网站",
+                  "POST /api/status",
+                  "127.0.0.1:4173",
+                  "（没有）",
+                  "403 bad token"
+                ],
+                [
+                  "重绑定的域名",
+                  "POST /api/status",
+                  "evil.example:4173",
+                  "9c1e04b7…",
+                  "403 host not allowed"
+                ]
+              ],
+              "newRows": [
+                2
+              ],
+              "changed": []
+            }
+          ]
+        },
+        {
+          "file": "template/review.html",
+          "start": 581,
+          "end": 581,
+          "anchor": "const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, body }) });",
+          "title": "发评论带上 token",
+          "text": "审核人在一行上写评论。页面发 POST，请求带有 token。服务把评论发到 PR。",
+          "kind": "normal",
+          "stack": [
+            "submitDraft",
+            "click"
+          ],
+          "vars": [],
+          "move": {
+            "from": "审核页",
+            "to": "easy-pr-review",
+            "payload": "POST /api/comments（带 token）"
+          },
+          "data": [
+            {
+              "table": "本地服务收到的请求",
+              "cols": [
+                "来源",
+                "请求",
+                "Host",
+                "X-EPR-Token",
+                "结果"
+              ],
+              "rows": [
+                [
+                  "审核页",
+                  "GET /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ],
+                [
+                  "其他网站",
+                  "POST /api/status",
+                  "127.0.0.1:4173",
+                  "（没有）",
+                  "403 bad token"
+                ],
+                [
+                  "重绑定的域名",
+                  "POST /api/status",
+                  "evil.example:4173",
+                  "9c1e04b7…",
+                  "403 host not allowed"
+                ],
+                [
+                  "审核页",
+                  "POST /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ]
+              ],
+              "newRows": [
+                3
+              ],
+              "changed": []
+            }
+          ]
+        },
+        {
+          "file": "template/review.html",
+          "start": 610,
+          "end": 614,
+          "anchor": "async function sendStatus() {",
+          "title": "全部看完后设置状态检查",
+          "text": "最后一项勾了「已看」后，页面发 POST /api/status，请求带有 token。服务把状态检查设为 success。",
+          "kind": "normal",
+          "stack": [
+            "sendStatus",
+            "render"
+          ],
+          "vars": [],
+          "move": {
+            "from": "审核页",
+            "to": "easy-pr-review",
+            "payload": "POST /api/status（带 token）"
+          },
+          "data": [
+            {
+              "table": "本地服务收到的请求",
+              "cols": [
+                "来源",
+                "请求",
+                "Host",
+                "X-EPR-Token",
+                "结果"
+              ],
+              "rows": [
+                [
+                  "审核页",
+                  "GET /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ],
+                [
+                  "其他网站",
+                  "POST /api/status",
+                  "127.0.0.1:4173",
+                  "（没有）",
+                  "403 bad token"
+                ],
+                [
+                  "重绑定的域名",
+                  "POST /api/status",
+                  "evil.example:4173",
+                  "9c1e04b7…",
+                  "403 host not allowed"
+                ],
+                [
+                  "审核页",
+                  "POST /api/comments",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ],
+                [
+                  "审核页",
+                  "POST /api/status",
+                  "127.0.0.1:4173",
+                  "9c1e04b7…",
+                  "200"
+                ]
+              ],
+              "newRows": [
+                4
+              ],
+              "changed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "title": "规则文件和默认规则同时生效",
+      "trigger": "prepare <PR链接>",
+      "what": "被审仓库的规则文件不再替换默认规则。同一级别的规则放在一起，同时生效。写 \"extends\": false 时只用规则文件。默认 test 规则补上 Python 和 Go。",
+      "chain": [
+        {
+          "text": "GitHub：规则文件",
+          "kind": "external"
+        },
+        {
+          "text": "mergeRules",
+          "kind": "code"
+        },
+        {
+          "text": "classify",
+          "kind": "code"
+        }
+      ],
+      "files": [
+        "src/prepare.js",
+        "src/classify.js"
+      ],
+      "steps": [
+        {
+          "file": "src/prepare.js",
+          "start": 47,
+          "end": 48,
+          "anchor": "async function loadRules(ref, sha, rulesPath) {",
+          "title": "读取规则",
+          "text": "prepare 调用 loadRules。本例没有给 --rules，所以读被审仓库根目录的 .easy-pr-review.json。",
+          "kind": "normal",
+          "stack": [
+            "loadRules",
+            "prepare"
+          ],
+          "vars": [
+            {
+              "name": "rulesPath",
+              "value": "undefined"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/prepare.js",
+          "start": 50,
+          "end": 51,
+          "anchor": "const text = await fetchContent(ref, sha, '.easy-pr-review.json');",
+          "title": "读取规则文件",
+          "text": "这个仓库有规则文件。它写了 auto、test、skim 和 entry 四个级别，没有写 extends。",
+          "kind": "normal",
+          "stack": [
+            "loadRules",
+            "prepare"
+          ],
+          "vars": [
+            {
+              "name": "text",
+              "value": "\"{ \\\"tiers\\\": { … } }\""
+            }
+          ],
+          "move": {
+            "from": "easy-pr-review",
+            "to": "GitHub",
+            "payload": "GET contents/.easy-pr-review.json"
+          },
+          "data": []
+        },
+        {
+          "file": "src/prepare.js",
+          "start": 49,
+          "end": 49,
+          "anchor": "if (rulesPath) return mergeRules(JSON.parse(fs.readFileSync(rulesPath, 'utf8')));",
+          "title": "分支：命令行给了 --rules",
+          "text": "本例不走这个分支。给了 --rules 时，读这个本地文件。这个文件也和默认规则合并。",
+          "kind": "branch",
+          "stack": [
+            "loadRules",
+            "prepare"
+          ],
+          "vars": [],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/classify.js",
+          "start": 43,
+          "end": 45,
+          "anchor": "export function mergeRules(config) {",
+          "title": "合并规则",
+          "text": "mergeRules 先取出 tiers。规则文件没有写 tiers 时，tiers 是空对象。",
+          "kind": "new",
+          "stack": [
+            "mergeRules",
+            "loadRules"
+          ],
+          "vars": [
+            {
+              "name": "config.extends",
+              "value": "undefined"
+            },
+            {
+              "name": "tiers",
+              "value": "{ auto, test, skim, entry }"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/classify.js",
+          "start": 44,
+          "end": 44,
+          "anchor": "if (!config) return DEFAULT_RULES;",
+          "title": "分支：没有规则文件",
+          "text": "本例不走这个分支。被审仓库没有规则文件时，只用默认规则。",
+          "kind": "branch",
+          "stack": [
+            "mergeRules",
+            "loadRules"
+          ],
+          "vars": [],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/classify.js",
+          "start": 46,
+          "end": 46,
+          "anchor": "if (config.extends === false) return tiers;",
+          "title": "分支：extends 为 false",
+          "text": "本例不走这个分支。规则文件写了 \"extends\": false 时，只用规则文件中的规则。这时规则文件没写的级别没有规则。",
+          "kind": "branch",
+          "stack": [
+            "mergeRules",
+            "loadRules"
+          ],
+          "vars": [],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/classify.js",
+          "start": 47,
+          "end": 47,
+          "anchor": "return Object.fromEntries(TIERS.map((tier) => [tier, [...(tiers[tier] || []), ...DEFAULT_RULES[tier]]]));",
+          "title": "同一级别的规则放在一起",
+          "text": "每个级别中，规则文件的规则在前，默认规则在后。两部分同时生效。以前规则文件会整个替换默认规则。",
+          "kind": "normal",
+          "stack": [
+            "mergeRules",
+            "loadRules"
+          ],
+          "vars": [
+            {
+              "name": "rules.test.length",
+              "value": "1 + 9"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": [
+            {
+              "table": "合并后的规则（部分）",
+              "cols": [
+                "级别",
+                "规则",
+                "来源"
+              ],
+              "rows": [
+                [
+                  "auto",
+                  "examples/**",
+                  "规则文件"
+                ],
+                [
+                  "auto",
+                  "**/package-lock.json",
+                  "默认"
+                ],
+                [
+                  "test",
+                  "test/**",
+                  "规则文件"
+                ],
+                [
+                  "test",
+                  "**/*Test.java",
+                  "默认"
+                ],
+                [
+                  "test",
+                  "**/test_*.py",
+                  "默认（新增）"
+                ],
+                [
+                  "skim",
+                  "**/*.md",
+                  "规则文件"
+                ],
+                [
+                  "skim",
+                  "**/models/**",
+                  "默认"
+                ]
+              ],
+              "newRows": [
+                1,
+                3,
+                4,
+                6
+              ],
+              "changed": []
+            }
+          ]
+        },
+        {
+          "file": "src/classify.js",
+          "start": 17,
+          "end": 21,
+          "anchor": "{ path: '**/__tests__/**' },",
+          "title": "默认 test 规则补上 Python 和 Go",
+          "text": "默认的 test 规则加了三条：test_*.py、*_test.py 和 *_test.go。",
+          "kind": "normal",
+          "stack": [
+            "mergeRules",
+            "loadRules"
+          ],
+          "vars": [
+            {
+              "name": "新增",
+              "value": "['**/test_*.py', '**/*_test.py', '**/*_test.go']"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/classify.js",
+          "start": 79,
+          "end": 84,
+          "anchor": "export function classify(file, content, rules = DEFAULT_RULES) {",
+          "title": "定级别",
+          "text": "classify 没有改。它按 TIERS 的顺序匹配：auto、test、skim、entry、detail。test 排在 skim 和 detail 前面，所以测试文件总是归到 test。",
+          "kind": "normal",
+          "stack": [
+            "classify",
+            "prepare"
+          ],
+          "vars": [
+            {
+              "name": "file.path",
+              "value": "\"test/core.test.js\""
+            },
+            {
+              "name": "tier",
+              "value": "\"test\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        }
+      ]
+    },
+    {
+      "id": "progress",
+      "title": "按指纹保留审查进度",
+      "trigger": "render <dir>，重新打开审核页",
+      "what": "进度按 PR 保存。每一步有一个由代码算出的指纹。作者推了新 commit 后，只有代码变了的步骤和它所在的项要重新看。",
+      "chain": [
+        {
+          "text": "算指纹",
+          "kind": "code"
+        },
+        {
+          "text": "读 localStorage",
+          "kind": "db"
+        },
+        {
+          "text": "找出变了的步骤",
+          "kind": "code"
+        },
+        {
+          "text": "写 localStorage",
+          "kind": "db"
+        }
+      ],
+      "files": [
+        "src/build.js",
+        "template/review.html"
+      ],
+      "steps": [
+        {
+          "file": "src/build.js",
+          "start": 14,
+          "end": 14,
+          "anchor": "const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);",
+          "title": "指纹函数",
+          "text": "hash 取 SHA-1 的前 12 位十六进制。指纹只用来比较是否相同，不用于安全。",
+          "kind": "new",
+          "stack": [
+            "buildPage",
+            "render"
+          ],
+          "vars": [],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/build.js",
+          "start": 88,
+          "end": 89,
+          "anchor": "// 指纹只取决于文件名和这几行代码。作者推了新 commit 后，页面用它判断哪一步的代码变了。",
+          "title": "每一步的指纹",
+          "text": "每一步的指纹由文件名和这一步的代码行算出。AI 重新生成时，说明文字可能不同，但代码没变，指纹就不变。",
+          "kind": "new",
+          "stack": [
+            "buildPage",
+            "render"
+          ],
+          "vars": [
+            {
+              "name": "step",
+              "value": "rules 第 4 步"
+            },
+            {
+              "name": "fp",
+              "value": "\"7d31c0e8aa52\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/build.js",
+          "start": 91,
+          "end": 91,
+          "anchor": "})).map((flow) => ({ ...flow, fp: hash(flow.steps.map((s) => s.fp).join(',')) }));",
+          "title": "每条流程的指纹",
+          "text": "流程的指纹由它所有步骤的指纹算出。任何一步的代码变了，流程的指纹就变了。",
+          "kind": "new",
+          "stack": [
+            "buildPage",
+            "render"
+          ],
+          "vars": [
+            {
+              "name": "flow.fp",
+              "value": "\"b84f2d61c903\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/build.js",
+          "start": 115,
+          "end": 121,
+          "anchor": "// 略看、测试和没覆盖的段没有步骤，用对应文件的 patch 算指纹",
+          "title": "其他各项的指纹",
+          "text": "略看、测试和没覆盖的段没有步骤。它们的指纹由对应文件的 patch 算出。",
+          "kind": "new",
+          "stack": [
+            "buildPage",
+            "render"
+          ],
+          "vars": [
+            {
+              "name": "itemFps._skim",
+              "value": "\"0c9a51e7f2b4\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "src/build.js",
+          "start": 144,
+          "end": 144,
+          "anchor": "itemFps,",
+          "title": "放进页面数据",
+          "text": "itemFps 和每一步的 fp 都放进页面数据。",
+          "kind": "normal",
+          "stack": [
+            "buildPage",
+            "render"
+          ],
+          "vars": [],
+          "move": {
+            "from": "easy-pr-review",
+            "to": "审核页",
+            "payload": "review.html（带指纹）"
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 253,
+          "end": 253,
+          "anchor": "const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}`;",
+          "title": "进度按 PR 保存",
+          "text": "localStorage 的 key 不再包含 head commit。作者推了新 commit 后，页面仍然读到原来的进度。",
+          "kind": "normal",
+          "stack": [
+            "（页面加载）"
+          ],
+          "vars": [
+            {
+              "name": "KEY",
+              "value": "\"epr:LilMuh/easy-pr-review#2\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 259,
+          "end": 267,
+          "anchor": "// 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。",
+          "title": "读取上次的进度",
+          "text": "审核人在 95dad8a 上看过 rules 这一项，并勾了「已看」。之后作者推了 936df88，修改了 mergeRules。审核人重新打开页面。",
+          "kind": "normal",
+          "stack": [
+            "load",
+            "（页面加载）"
+          ],
+          "vars": [],
+          "move": {
+            "from": "localStorage",
+            "to": "审核页",
+            "payload": "getItem(epr:LilMuh/easy-pr-review#2)"
+          },
+          "data": [
+            {
+              "table": "localStorage",
+              "cols": [
+                "key",
+                "值"
+              ],
+              "rows": [
+                [
+                  "done.rules",
+                  "\"4be0a1c97d2e\""
+                ],
+                [
+                  "seen.rules",
+                  "{ 5 个指纹 }"
+                ],
+                [
+                  "known.rules",
+                  "[ 7 个指纹，95dad8a 上 ]"
+                ]
+              ],
+              "newRows": [],
+              "changed": []
+            }
+          ]
+        },
+        {
+          "file": "template/review.html",
+          "start": 269,
+          "end": 271,
+          "anchor": "const FP = { ...D.itemFps };",
+          "title": "「已看」是否还有效",
+          "text": "勾「已看」时，页面记下这一项当时的指纹。现在 rules 的指纹变了，所以 isDone 返回 false，这一项要重新看。",
+          "kind": "new",
+          "stack": [
+            "（页面加载）"
+          ],
+          "vars": [
+            {
+              "name": "S.done.rules",
+              "value": "\"4be0a1c97d2e\""
+            },
+            {
+              "name": "FP.rules",
+              "value": "\"b84f2d61c903\""
+            },
+            {
+              "name": "isDone('rules')",
+              "value": "false"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 273,
+          "end": 277,
+          "anchor": "// 上次保存时每条流程有哪些步骤。指纹不在其中的步骤，是作者推了新 commit 后代码变了的步骤。",
+          "title": "找出代码变了的步骤",
+          "text": "known 是上次保存时每条流程的步骤指纹。当前步骤的指纹不在 known 中，就是代码变了。本例中，rules 的第 4 步指纹变了。",
+          "kind": "new",
+          "stack": [
+            "（页面加载）"
+          ],
+          "vars": [
+            {
+              "name": "known.rules",
+              "value": "[ 7 个指纹 ]"
+            },
+            {
+              "name": "CHANGED",
+              "value": "{ \"7d31c0e8aa52\" }"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 280,
+          "end": 284,
+          "anchor": "function save() {",
+          "title": "保存进度",
+          "text": "每次保存时，页面把当前的步骤指纹写进 known。",
+          "kind": "normal",
+          "stack": [
+            "save",
+            "go"
+          ],
+          "vars": [],
+          "move": {
+            "from": "审核页",
+            "to": "localStorage",
+            "payload": "setItem"
+          },
+          "data": [
+            {
+              "table": "localStorage",
+              "cols": [
+                "key",
+                "值"
+              ],
+              "rows": [
+                [
+                  "done.rules",
+                  "\"4be0a1c97d2e\""
+                ],
+                [
+                  "seen.rules",
+                  "{ 5 个指纹 }"
+                ],
+                [
+                  "known.rules",
+                  "[ 7 个指纹，936df88 上 ]"
+                ]
+              ],
+              "newRows": [],
+              "changed": [
+                {
+                  "row": 2,
+                  "col": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "file": "template/review.html",
+          "start": 280,
+          "end": 284,
+          "anchor": "function save() {",
+          "title": "审查注意：刷新后“代码变了”标记消失",
+          "text": "这是读代码得出的结论，没有实测。页面打开后，第一次保存就用新指纹覆盖了 known。审核人刷新页面后，CHANGED 是空的，“代码变了”的标记消失。这一项仍然要重新勾「已看」，所以不会漏审，但审核人看不出是哪一步变了。",
+          "kind": "note",
+          "stack": [
+            "save",
+            "go"
+          ],
+          "vars": [],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 451,
+          "end": 463,
+          "anchor": "function itemHtml(it) {",
+          "title": "在标题行标出变了几步",
+          "text": "itemHtml 用 isDone 判断这一项是否看完。流程有代码变了的步骤时，标题行显示“1 步代码变了”。评论数接在后面。调用链标签的 class 加了 k- 前缀，因为 code 和代码面板的 .code 重名，标签会被拉成整行宽。",
+          "kind": "normal",
+          "stack": [
+            "itemHtml",
+            "render"
+          ],
+          "vars": [
+            {
+              "name": "changed",
+              "value": "1"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 419,
+          "end": 419,
+          "anchor": "const chips = f.steps.map((x, n) => `<li><button type=\"button\" data-act=\"go\" data-flow=\"${esc(f.id)}\" data-n=\"${n}\" class=\"${[n === i ? 'cur' : '', seen[x.fp] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}\"><span class=\"n\">${n + 1}</span>${esc(x.title)}${CHANGED.has(x.fp) ? `<span class=\"dot-changed\" title=\"${T.changed}\"></span>` : ''}</button></li>`).join('');",
+          "title": "步骤按钮按指纹判断",
+          "text": "看过的步骤按指纹记录。代码没变的步骤仍然显示为看过。代码变了的步骤，按钮上有一个橙色圆点。",
+          "kind": "normal",
+          "stack": [
+            "debuggerHtml",
+            "itemHtml"
+          ],
+          "vars": [
+            {
+              "name": "seen[x.fp]",
+              "value": "true（第 1–3 步）"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 431,
+          "end": 431,
+          "anchor": "<div class=\"ttl\"><span>${i + 1}. ${esc(s.title)}</span>${T.kinds[s.kind] ? `<span class=\"kind ${s.kind}\">${T.kinds[s.kind]}</span>` : ''}${CHANGED.has(s.fp) ? `<span class=\"kind changed\">${T.changed}</span>` : ''}<span class=\"where\">${esc(where)}</span></div>",
+          "title": "当前步骤标出“代码变了”",
+          "text": "当前步骤的代码变了时，标题旁边显示“代码变了”。",
+          "kind": "normal",
+          "stack": [
+            "debuggerHtml",
+            "itemHtml"
+          ],
+          "vars": [
+            {
+              "name": "CHANGED.has(s.fp)",
+              "value": "true"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 561,
+          "end": 561,
+          "anchor": "(S.seen[id] ||= {})[f.steps[n].fp] = true;",
+          "title": "记下看过的步骤",
+          "text": "go 用步骤的指纹记录看过，不再用步骤的序号。AI 重新生成时，步骤的顺序可能变化，指纹不受影响。",
+          "kind": "normal",
+          "stack": [
+            "go",
+            "keydown"
+          ],
+          "vars": [
+            {
+              "name": "S.seen.rules['7d31c0e8aa52']",
+              "value": "true"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 568,
+          "end": 568,
+          "anchor": "S.done[id] = on ? FP[id] : null;",
+          "title": "勾「已看」时记下指纹",
+          "text": "setDone 记下这一项当前的指纹。取消勾选时记为 null。",
+          "kind": "normal",
+          "stack": [
+            "setDone",
+            "click"
+          ],
+          "vars": [
+            {
+              "name": "S.done.rules",
+              "value": "\"b84f2d61c903\""
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 494,
+          "end": 494,
+          "anchor": "const doneCount = ITEMS.filter((it) => isDone(it.id)).length;",
+          "title": "统计看完的项",
+          "text": "进度、底部的检查、总览表和目录都用 isDone 判断，结果一致。",
+          "kind": "normal",
+          "stack": [
+            "render"
+          ],
+          "vars": [
+            {
+              "name": "doneCount",
+              "value": "6"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 522,
+          "end": 532,
+          "anchor": "${D.map.map((r) => `<a class=\"grid ${isDone(r.flow) ? 'done' : ''}\" href=\"#item-${esc(r.flow)}\" data-act=\"jump\" data-id=\"${esc(r.flow)}\"><span>${esc(r.who)}</span><span class=\"mono\" style=\"font-size:12px;color:var(--accent)\">${esc(r.entry)}</span><span>${esc(r.external)}</span><span>${esc(r.data)}</span></a>`).join('')}",
+          "title": "总览表和目录",
+          "text": "总览表和目录中，看完的项显示为灰色。",
+          "kind": "normal",
+          "stack": [
+            "render"
+          ],
+          "vars": [],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        },
+        {
+          "file": "template/review.html",
+          "start": 629,
+          "end": 632,
+          "anchor": "} else if (act === 'jump') {",
+          "title": "从总览表跳到一项",
+          "text": "点总览表中的一行时，这一项取消「已看」并展开，审核人可以重新看。",
+          "kind": "normal",
+          "stack": [
+            "click",
+            "（事件）"
+          ],
+          "vars": [
+            {
+              "name": "S.done.rules",
+              "value": "null"
+            }
+          ],
+          "move": {
+            "from": "",
+            "to": "",
+            "payload": ""
+          },
+          "data": []
+        }
+      ]
+    }
+  ],
+  "skim": [
+    {
+      "name": "README.md",
+      "tags": [
+        "文档"
+      ],
+      "what": "说明规则合并、extends、默认 test 规则、按指纹保留进度和本地服务的防护。待办中加了“跨电脑、多人共享进度”。",
+      "files": [
+        "README.md"
+      ]
+    },
+    {
+      "name": "CLAUDE.md",
+      "tags": [
+        "文档"
+      ],
+      "what": "代码结构中补充三处改动的说明。",
+      "files": [
+        "CLAUDE.md"
+      ]
+    }
+  ]
+}

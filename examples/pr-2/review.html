@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>审核导览</title>
+<style>
+:root{
+  --fg:#1F2328;--muted:#59636E;--faint:#818B98;--line:#D1D9E0;--subtle:#F6F8FA;--chip:#E7ECF0;
+  --accent:#0969DA;--accent-soft:#DDF4FF;--green:#1F883D;--green-fg:#1A7F37;--green-soft:#DAFBE1;--green-line:#ACEEBB;
+  --hl:#FFF8C5;--hl-line:#D4A72C;--hl-fg:#7D4E00;--purple:#8250DF;--purple-soft:#FBEFFF;--red:#CF222E;--red-soft:#FFEBE9;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#FFFFFF;color:var(--fg);font:14px/1.5 var(--sans)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit}
+button:focus-visible,a:focus-visible,label:focus-within,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wrap{max-width:1440px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 64px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+header h1{margin:0;font-size:26px;line-height:1.3;font-weight:400}
+header h1 .num{color:var(--muted);font-weight:300}
+.state{display:inline-flex;align-items:center;gap:4px;color:#fff;border-radius:2em;padding:4px 12px;font-weight:500}
+.ref{font-family:var(--mono);font-size:12px;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:2px 6px}
+nav.tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);overflow-x:auto;margin:16px 0 24px}
+nav.tabs a,nav.tabs span{padding:10px 12px;color:var(--muted);white-space:nowrap;display:flex;gap:6px;align-items:center}
+nav.tabs span.cur{color:var(--fg);font-weight:600;border-bottom:2px solid #FD8C73}
+.count{font-size:12px;font-weight:500;background:var(--chip);color:var(--fg);border-radius:2em;padding:0 7px}
+.layout{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+main{flex:999 1 720px;min-width:0;display:flex;flex-direction:column;gap:16px}
+aside{flex:1 1 240px;min-width:0}
+.intro{display:flex;flex-wrap:wrap;gap:16px}
+.intro .how{flex:1 1 340px;display:flex;flex-direction:column;gap:4px;color:var(--muted)}
+.box{border:1px solid var(--line);border-radius:6px}
+.terms{flex:1 1 340px;padding:12px 16px}
+.terms .row{display:flex;gap:12px;font-size:13px;padding:2px 0}
+.terms .row b{flex-shrink:0;width:72px;font-weight:600}
+.map{overflow-x:auto}
+.map .grid{display:grid;grid-template-columns:1.2fr 1.3fr 1fr 1fr;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line);min-width:640px;font-size:13px}
+.map .head{background:var(--subtle);font-size:12px;font-weight:600;color:var(--muted)}
+.map a.grid{color:var(--fg);text-decoration:none}.map a.grid:hover{background:var(--subtle)}
+.map a.grid.done{color:var(--faint)}
+.item{overflow:hidden}
+.item.done{background:var(--subtle)}
+.item-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px}
+.item-head h3{margin:0;font-size:15px;font-weight:600;flex:1;min-width:200px}
+.item.done h3{color:var(--muted)}
+.trig{font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ccount{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.viewed{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--subtle);color:#25292E}
+.viewed input{width:16px;height:16px;margin:0;accent-color:var(--green)}
+.item.done .viewed{background:var(--green-soft);border-color:var(--green-line);color:var(--green-fg)}
+.outer{padding:0 16px 14px;display:flex;flex-direction:column;gap:10px}
+.outer p{margin:0;max-width:80ch}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;font-size:12.5px}
+.chain b{font-weight:500;border-radius:6px;padding:1px 8px;white-space:nowrap;border:1px solid var(--line);background:var(--subtle)}
+.chain b.k-external{border-color:transparent;background:var(--purple-soft);color:var(--purple)}
+.chain b.k-db{border-color:transparent;background:var(--green-soft);color:var(--green-fg)}
+.chain b.k-message{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
+.chain i{font-style:normal;color:var(--faint)}
+.files{display:flex;flex-wrap:wrap;gap:6px}
+.files span{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:1px 6px}
+.more{width:100%;color:var(--muted);text-align:left;cursor:pointer;background:var(--subtle);border:0;border-top:1px solid var(--line);padding:10px 16px;min-height:40px;display:flex;align-items:center;gap:8px;font-size:13px}
+.more .chev{display:inline-block;transition:transform .15s}
+.more[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.rows .r{display:flex;flex-direction:column;gap:2px;padding:10px 16px;border-top:1px solid var(--line)}
+.rows .r .top{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.rows .r .name{font-family:var(--mono);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.tag{font-size:12px;font-weight:500;border:1px solid var(--line);border-radius:2em;padding:0 7px;color:var(--muted)}
+.plus{margin-left:auto;font-size:12px;font-weight:600;color:var(--green-fg)}
+.dbg{border-top:1px solid var(--line);padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;outline:none}
+.dbg:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.btn{font-size:13px;font-weight:500;min-height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--subtle);color:#25292E;cursor:pointer}
+.btn:disabled{color:var(--faint);cursor:default}
+.btn.primary{background:var(--green);border-color:rgba(31,35,40,.15);color:#fff;font-weight:600}
+.btn.primary:disabled{background:#94D3A2}
+.pos{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.hint{margin-left:auto;font-size:12px;color:var(--muted)}
+.now{border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:var(--subtle);border:1px solid var(--line)}
+.now.note{background:var(--hl);border-color:var(--hl-line)}
+.now .ttl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:600}
+.now p{margin:0;max-width:92ch}
+.kind{font-size:12px;font-weight:500;border-radius:2em;padding:0 8px;border:1px solid}
+.kind.new{background:var(--green-soft);color:var(--green-fg);border-color:var(--green-line)}
+.kind.branch{background:#fff;color:var(--muted);border:1px dashed var(--faint)}
+.kind.changed{background:#FFF1E5;color:#BC4C00;border-color:#FFB77C}
+.kind.note{background:var(--hl);color:var(--hl-fg);border-color:var(--hl-line)}
+.where{font-family:var(--mono);font-size:12px;color:var(--muted);font-weight:400}
+.dbg-main{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.code{flex:1.5 1 460px;min-width:0;overflow:hidden}
+.code .tab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;background:var(--subtle);border-bottom:1px solid var(--line)}
+.code .tab .fn{font-family:var(--mono);font-size:12px;font-weight:600}
+.code .tab .tag.mod{border-color:#BF8700;color:#9A6700}
+.lines{height:420px;overflow:auto;padding:4px 0;font-family:var(--mono);font-size:12px;line-height:20px}
+.ln{display:flex;min-width:max-content}
+.ln.add{background:var(--green-soft)}
+.ln.hl{background:var(--hl)}
+.ln.gap{background:var(--subtle);color:var(--faint)}
+.ln .c-add{width:26px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.ln .c-add button{width:20px;height:20px;padding:0;border:0;border-radius:6px;background:var(--accent);color:#fff;font:600 15px/20px var(--sans);cursor:pointer;opacity:0}
+.ln:hover .c-add button,.ln .c-add button:focus-visible{opacity:1}
+.ln .c-bp{width:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.ln .c-bp i{width:8px;height:8px;border-radius:4px}
+.ln.bp .c-bp i{background:var(--red)}
+.ln .c-no{width:40px;flex-shrink:0;text-align:right;padding-right:8px;color:var(--faint)}
+.ln.hl .c-no{color:var(--fg);font-weight:600}
+.ln .c-gm{width:16px;flex-shrink:0;text-align:center;color:var(--green-fg)}
+.ln.first .c-gm{color:#9A6700}
+.ln .c-tx{white-space:pre;padding-right:16px}
+.tx-k{color:#CF222E}.tx-s{color:#0A3069}.tx-c{color:var(--muted);font-style:italic}.tx-a{color:var(--purple)}
+.inline{position:sticky;left:0;padding:8px 12px 8px 40px;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font:14px/1.5 var(--sans)}
+.thread{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.cm{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.avatar{width:24px;height:24px;border-radius:12px;flex-shrink:0;background:var(--purple);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.cm .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cm .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.cm .meta .when{font-size:12px;color:var(--muted)}
+.cm .text{white-space:pre-wrap;overflow-wrap:anywhere}
+.link-btn{margin-left:auto;font-size:12px;color:var(--muted);background:none;border:0;padding:2px 4px;cursor:pointer}
+.sug{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.sug .h{font-size:12px;color:var(--muted);padding:4px 10px;background:var(--subtle);border-bottom:1px solid var(--line)}
+.sug .l{display:flex;min-width:max-content;font:12px/20px var(--mono)}
+.sug .l span:first-child{width:24px;flex-shrink:0;text-align:center}
+.sug .l span:last-child{white-space:pre;padding-right:12px}
+.sug .del{background:var(--red-soft)}.sug .del span:first-child{color:var(--red)}
+.sug .ins{background:var(--green-soft)}.sug .ins span:first-child{color:var(--green-fg)}
+.reply{padding:8px 12px;background:var(--subtle)}
+.reply button{width:100%;text-align:left;font-size:13px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:text}
+.form .fh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 10px;background:var(--subtle);border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
+.form .fh .btn{margin-left:auto;min-height:28px;font-size:12px}
+.form .fh .btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.form .fb{padding:8px 10px;display:flex;flex-direction:column;gap:8px}
+.form textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}
+.form textarea.code-in{font:12px/1.5 var(--mono);background:var(--green-soft)}
+.form .actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}
+.form .err{color:var(--red);font-size:12px;margin-right:auto}
+.side{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.panel{overflow:hidden}
+.panel h6{margin:0;font-size:12px;font-weight:600;color:var(--muted);padding:5px 10px;background:var(--subtle);border-bottom:1px solid var(--line)}
+.panel .pb{padding:8px 10px;font-size:12px}
+.lanes{display:grid;gap:6px;padding:10px}
+.node{grid-row:1;text-align:center;font-size:12px;font-weight:500;border-radius:6px;padding:5px 2px;border:1.5px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
+.node.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.node.on.external{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
+.node.on.db{border-color:var(--green-fg);background:var(--green-soft);color:var(--green-fg)}
+.arrow{grid-row:2;display:flex;align-items:center;height:18px;padding:0 18px;color:var(--accent);font-size:11px}
+.arrow span{flex:1;height:2px;background:var(--accent)}
+.payload{grid-row:3;text-align:center;font:11.5px var(--mono);overflow-wrap:anywhere}
+.idle{grid-row:2;text-align:center;font-size:12px;color:var(--muted)}
+.stack{font-family:var(--mono);display:flex;flex-direction:column;gap:2px}
+.stack span{color:var(--muted);overflow-wrap:anywhere}
+.stack span:first-child{color:var(--fg);font-weight:600}
+.vars{font-family:var(--mono);display:flex;flex-direction:column;gap:2px}
+.vars div{display:flex;gap:10px}
+.vars .k{color:var(--muted);flex-shrink:0}
+.vars .v{overflow-wrap:anywhere;border-radius:3px;padding:0 3px}
+.vars .v.chg{background:var(--hl)}
+.tbl{padding:6px 0}
+.tbl .tn{font:11.5px var(--mono);color:var(--green-fg);padding:0 10px 4px}
+.tbl .scroll{overflow-x:auto}
+.tbl table{border-collapse:collapse;font:11px var(--mono)}
+.tbl th,.tbl td{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl th{font-weight:500;color:var(--muted)}
+.tbl tr.new td{background:var(--green-soft)}
+.tbl td.chg{background:var(--hl);font-weight:600}
+.chips{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font-size:12px;cursor:pointer;border-radius:6px;padding:2px 8px;min-height:28px;display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);background:#fff;color:var(--muted)}
+.chips button .n{font-family:var(--mono);color:var(--faint)}
+.chips button.seen{color:var(--fg)}
+.chips button.branch{border-style:dashed}
+.chips button.note{border-color:var(--hl-line)}
+.chips button .dot-changed{width:6px;height:6px;border-radius:3px;background:#BC4C00}
+.chips button.cur{background:var(--hl);border-color:var(--hl-line);color:var(--fg);font-weight:600}
+.gate{padding:16px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center}
+.gate .dot{width:32px;height:32px;border-radius:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+.gate .txt{flex:1 1 280px;display:flex;flex-direction:column;gap:2px}
+aside section{padding:16px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+aside section:first-child{padding-top:0}
+aside h2{margin:0;font-size:12px;font-weight:600;color:var(--muted)}
+.progress{height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
+.progress i{display:block;height:8px;background:var(--green)}
+.toc a{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;color:var(--fg);text-decoration:none}
+.toc a:hover{background:var(--subtle)}
+.toc a.done{color:var(--faint)}
+.toc .sq{width:14px;height:14px;border-radius:4px;flex-shrink:0;border:1.5px solid var(--line)}
+.toc a.done .sq{background:var(--green);border-color:var(--green)}
+.ok{color:var(--green-fg);font-weight:600}.bad{color:var(--red);font-weight:600}
+.uncovered pre{margin:0;font:12px/20px var(--mono);overflow-x:auto;padding:4px 0;background:var(--green-soft)}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const D = {"lang":"zh","pr":{"owner":"LilMuh","repo":"easy-pr-review","number":2,"url":"https://github.com/LilMuh/easy-pr-review/pull/2","state":"open","title":"本地服务防 CSRF、规则合并、按指纹保留审查进度","author":"LilMuh","headRef":"feature/review-fixes","baseRef":"feature/first-version","headSha":"24e3ec4bd257550ec8716ad41d80afd39617dd5a","fileCount":9},"terms":[{"word":"token","text":"serve 每次启动时生成的随机字符串。本地服务只接受带有它的请求。"},{"word":"Host","text":"请求头中的目标地址。本地服务只接受 127.0.0.1 和 localhost。"},{"word":"DNS 重绑定","text":"攻击者把自己的域名解析到 127.0.0.1，让浏览器认为它和本地服务同源。"},{"word":"规则文件","text":"被审仓库根目录的 .easy-pr-review.json。"},{"word":"默认规则","text":"src/classify.js 中的 DEFAULT_RULES。"},{"word":"指纹","text":"由文件名和代码算出的 12 位十六进制。代码不变，指纹就不变。"},{"word":"示例值","text":"token、指纹和请求记录都是示例值。"}],"actors":[{"name":"审核页","kind":"client"},{"name":"其他网站","kind":"external"},{"name":"easy-pr-review","kind":"service"},{"name":"GitHub","kind":"external"},{"name":"localStorage","kind":"db"}],"map":[{"flow":"serve-guard","who":"审核页发请求","entry":"serve \u003cdir>","external":"GitHub：评论和状态检查","data":"拒绝没有 token 或 Host 不对的请求"},{"flow":"rules","who":"用户运行 prepare","entry":"prepare \u003cPR链接>","external":"GitHub：读规则文件","data":"规则文件和默认规则合并"},{"flow":"progress","who":"作者推了新 commit","entry":"render \u003cdir>，打开审核页","external":"—","data":"localStorage 中的进度"}],"flows":[{"id":"serve-guard","title":"本地服务只接受审核页的请求","trigger":"serve \u003cdir> --status","what":"serve 每次启动时生成随机 token，只写进它返回的页面。服务检查 Host 和 token。其他网站不能用审核人的 GitHub 账户发评论，也不能改状态检查。","chain":[{"text":"生成 token","kind":"code"},{"text":"审核页带 token","kind":"code"},{"text":"检查 Host 和 token","kind":"code"},{"text":"GitHub：评论和状态","kind":"external"}],"files":["src/server.js","template/review.html","bin/cli.js"],"steps":[{"file":"bin/cli.js","start":65,"end":68,"anchor":"async function startServer(dir, args) {","title":"启动本地服务","text":"用户运行 serve --status。serve 现在返回 url 和 server 两个值。startServer 只用 url。","kind":"normal","stack":["startServer","main"],"vars":[{"name":"port","value":"4173"},{"name":"status","value":"true"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"fd321bf6c0c6"},{"file":"src/server.js","start":30,"end":32,"anchor":"// token 每次启动随机生成，只写进 serve 返回的页面。别的网站读不到这个页面，所以拿不到 token。","title":"生成 token","text":"serve 每次启动时生成一个 16 字节的随机 token，写进页面数据。磁盘上的 review.html 由 render 生成，不含 token。","kind":"new","stack":["serve","startServer"],"vars":[{"name":"token","value":"\"9c1e04b7…（32 位十六进制）\""},{"name":"mode","value":"{ serve: true, status: true, token }"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"98dba73e86e4"},{"file":"src/server.js","start":33,"end":34,"anchor":"// 只接受这两个 Host。这样，把自己的域名解析到 127.0.0.1 的网站（DNS 重绑定）也会被拒绝。","title":"允许的 Host","text":"服务只接受两个 Host：127.0.0.1:4173 和 localhost:4173。","kind":"new","stack":["serve","startServer"],"vars":[{"name":"hosts","value":"{ 127.0.0.1:4173, localhost:4173 }"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"2846717806c1"},{"file":"src/server.js","start":71,"end":72,"anchor":"await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));","title":"返回 url 和 server","text":"serve 返回 server，这样测试可以在结束时关闭服务。","kind":"normal","stack":["serve","startServer"],"vars":[{"name":"url","value":"\"http://127.0.0.1:4173/\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"9a09b99f9fa0"},{"file":"template/review.html","start":256,"end":257,"anchor":"// serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。","title":"页面读出 token","text":"审核页从页面数据中读出 token，放进 API_HEADERS。页面发给本地服务的每个请求都用 API_HEADERS。直接打开 review.html 时，token 是空字符串，页面也不调用本地服务。","kind":"new","stack":["（页面加载）"],"vars":[{"name":"D.mode.token","value":"\"9c1e04b7…（32 位十六进制）\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"6d381ff1c52a"},{"file":"template/review.html","start":598,"end":606,"anchor":"async function loadComments() {","title":"读取已有评论","text":"页面打开后读取 PR 上的行评论。请求带有 X-EPR-Token。","kind":"normal","stack":["loadComments","（页面加载）"],"vars":[],"move":{"from":"审核页","to":"easy-pr-review","payload":"GET /api/comments（带 token）"},"data":[],"fp":"9883bdf77d5e"},{"file":"src/server.js","start":43,"end":45,"anchor":"if (!hosts.has(req.headers.host)) {","title":"检查 Host","text":"服务先检查 Host。审核页的请求来自 127.0.0.1:4173，检查通过。","kind":"new","stack":["（请求）"],"vars":[{"name":"req.headers.host","value":"\"127.0.0.1:4173\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"f7f164c689e3"},{"file":"src/server.js","start":46,"end":48,"anchor":"if (req.url.startsWith('/api/') && req.headers['x-epr-token'] !== token) {","title":"检查 token","text":"/api/ 下的请求必须带上正确的 token。GET / 返回页面本身，所以不检查 token。审核页的 token 正确，请求继续，返回 PR 上的评论。","kind":"new","stack":["（请求）"],"vars":[{"name":"req.headers.host","value":"\"127.0.0.1:4173\""},{"name":"req.headers['x-epr-token']","value":"\"9c1e04b7…\""}],"move":{"from":"easy-pr-review","to":"GitHub","payload":"GET pulls/2/comments"},"data":[{"table":"本地服务收到的请求","cols":["来源","请求","Host","X-EPR-Token","结果"],"rows":[["审核页","GET /api/comments","127.0.0.1:4173","9c1e04b7…","200"]],"newRows":[0],"changed":[]}],"fp":"e90715b49b60"},{"file":"src/server.js","start":46,"end":48,"anchor":"if (req.url.startsWith('/api/') && req.headers['x-epr-token'] !== token) {","title":"分支：其他网站发来请求","text":"本例不走这个分支。审核人在浏览器中打开了其他网站，这个网站向 127.0.0.1:4173 发 POST。浏览器会发出这个请求，但那个网站读不到审核页，所以没有 token。服务返回 403，状态检查不变。","kind":"branch","stack":["（请求）"],"vars":[{"name":"req.headers['x-epr-token']","value":"undefined"}],"move":{"from":"其他网站","to":"easy-pr-review","payload":"POST /api/status（没有 token）"},"data":[{"table":"本地服务收到的请求","cols":["来源","请求","Host","X-EPR-Token","结果"],"rows":[["审核页","GET /api/comments","127.0.0.1:4173","9c1e04b7…","200"],["其他网站","POST /api/status","127.0.0.1:4173","（没有）","403 bad token"]],"newRows":[1],"changed":[]}],"fp":"e90715b49b60"},{"file":"src/server.js","start":43,"end":45,"anchor":"if (!hosts.has(req.headers.host)) {","title":"分支：DNS 重绑定","text":"本例不走这个分支。攻击者把自己的域名解析到 127.0.0.1。浏览器认为这个域名和本地服务同源，所以攻击者可以读到页面中的 token。但请求的 Host 是攻击者的域名，服务返回 403。","kind":"branch","stack":["（请求）"],"vars":[{"name":"req.headers.host","value":"\"evil.example:4173\""}],"move":{"from":"其他网站","to":"easy-pr-review","payload":"POST /api/status（Host: evil.example）"},"data":[{"table":"本地服务收到的请求","cols":["来源","请求","Host","X-EPR-Token","结果"],"rows":[["审核页","GET /api/comments","127.0.0.1:4173","9c1e04b7…","200"],["其他网站","POST /api/status","127.0.0.1:4173","（没有）","403 bad token"],["重绑定的域名","POST /api/status","evil.example:4173","9c1e04b7…","403 host not allowed"]],"newRows":[2],"changed":[]}],"fp":"f7f164c689e3"},{"file":"template/review.html","start":581,"end":581,"anchor":"const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, body }) });","title":"发评论带上 token","text":"审核人在一行上写评论。页面发 POST，请求带有 token。服务把评论发到 PR。","kind":"normal","stack":["submitDraft","click"],"vars":[],"move":{"from":"审核页","to":"easy-pr-review","payload":"POST /api/comments（带 token）"},"data":[{"table":"本地服务收到的请求","cols":["来源","请求","Host","X-EPR-Token","结果"],"rows":[["审核页","GET /api/comments","127.0.0.1:4173","9c1e04b7…","200"],["其他网站","POST /api/status","127.0.0.1:4173","（没有）","403 bad token"],["重绑定的域名","POST /api/status","evil.example:4173","9c1e04b7…","403 host not allowed"],["审核页","POST /api/comments","127.0.0.1:4173","9c1e04b7…","200"]],"newRows":[3],"changed":[]}],"fp":"bebf08b66427"},{"file":"template/review.html","start":610,"end":614,"anchor":"async function sendStatus() {","title":"全部看完后设置状态检查","text":"最后一项勾了「已看」后，页面发 POST /api/status，请求带有 token。服务把状态检查设为 success。","kind":"normal","stack":["sendStatus","render"],"vars":[],"move":{"from":"审核页","to":"easy-pr-review","payload":"POST /api/status（带 token）"},"data":[{"table":"本地服务收到的请求","cols":["来源","请求","Host","X-EPR-Token","结果"],"rows":[["审核页","GET /api/comments","127.0.0.1:4173","9c1e04b7…","200"],["其他网站","POST /api/status","127.0.0.1:4173","（没有）","403 bad token"],["重绑定的域名","POST /api/status","evil.example:4173","9c1e04b7…","403 host not allowed"],["审核页","POST /api/comments","127.0.0.1:4173","9c1e04b7…","200"],["审核页","POST /api/status","127.0.0.1:4173","9c1e04b7…","200"]],"newRows":[4],"changed":[]}],"fp":"06d4f753c9cf"}],"fp":"801bfb546c71"},{"id":"rules","title":"规则文件和默认规则同时生效","trigger":"prepare \u003cPR链接>","what":"被审仓库的规则文件不再替换默认规则。同一级别的规则放在一起，同时生效。写 \"extends\": false 时只用规则文件。默认 test 规则补上 Python 和 Go。","chain":[{"text":"GitHub：规则文件","kind":"external"},{"text":"mergeRules","kind":"code"},{"text":"classify","kind":"code"}],"files":["src/prepare.js","src/classify.js"],"steps":[{"file":"src/prepare.js","start":47,"end":48,"anchor":"async function loadRules(ref, sha, rulesPath) {","title":"读取规则","text":"prepare 调用 loadRules。本例没有给 --rules，所以读被审仓库根目录的 .easy-pr-review.json。","kind":"normal","stack":["loadRules","prepare"],"vars":[{"name":"rulesPath","value":"undefined"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"a855a855a4f8"},{"file":"src/prepare.js","start":50,"end":51,"anchor":"const text = await fetchContent(ref, sha, '.easy-pr-review.json');","title":"读取规则文件","text":"这个仓库有规则文件。它写了 auto、test、skim 和 entry 四个级别，没有写 extends。","kind":"normal","stack":["loadRules","prepare"],"vars":[{"name":"text","value":"\"{ \\\"tiers\\\": { … } }\""}],"move":{"from":"easy-pr-review","to":"GitHub","payload":"GET contents/.easy-pr-review.json"},"data":[],"fp":"2772acd3afde"},{"file":"src/prepare.js","start":49,"end":49,"anchor":"if (rulesPath) return mergeRules(JSON.parse(fs.readFileSync(rulesPath, 'utf8')));","title":"分支：命令行给了 --rules","text":"本例不走这个分支。给了 --rules 时，读这个本地文件。这个文件也和默认规则合并。","kind":"branch","stack":["loadRules","prepare"],"vars":[],"move":{"from":"","to":"","payload":""},"data":[],"fp":"65d9c25d1dde"},{"file":"src/classify.js","start":43,"end":45,"anchor":"export function mergeRules(config) {","title":"合并规则","text":"mergeRules 先取出 tiers。规则文件没有写 tiers 时，tiers 是空对象。","kind":"new","stack":["mergeRules","loadRules"],"vars":[{"name":"config.extends","value":"undefined"},{"name":"tiers","value":"{ auto, test, skim, entry }"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"2b4fa929bf8d"},{"file":"src/classify.js","start":44,"end":44,"anchor":"if (!config) return DEFAULT_RULES;","title":"分支：没有规则文件","text":"本例不走这个分支。被审仓库没有规则文件时，只用默认规则。","kind":"branch","stack":["mergeRules","loadRules"],"vars":[],"move":{"from":"","to":"","payload":""},"data":[],"fp":"ab7c4f188b8d"},{"file":"src/classify.js","start":46,"end":46,"anchor":"if (config.extends === false) return tiers;","title":"分支：extends 为 false","text":"本例不走这个分支。规则文件写了 \"extends\": false 时，只用规则文件中的规则。这时规则文件没写的级别没有规则。","kind":"branch","stack":["mergeRules","loadRules"],"vars":[],"move":{"from":"","to":"","payload":""},"data":[],"fp":"058994922f5c"},{"file":"src/classify.js","start":47,"end":47,"anchor":"return Object.fromEntries(TIERS.map((tier) => [tier, [...(tiers[tier] || []), ...DEFAULT_RULES[tier]]]));","title":"同一级别的规则放在一起","text":"每个级别中，规则文件的规则在前，默认规则在后。两部分同时生效。以前规则文件会整个替换默认规则。","kind":"normal","stack":["mergeRules","loadRules"],"vars":[{"name":"rules.test.length","value":"1 + 9"}],"move":{"from":"","to":"","payload":""},"data":[{"table":"合并后的规则（部分）","cols":["级别","规则","来源"],"rows":[["auto","examples/**","规则文件"],["auto","**/package-lock.json","默认"],["test","test/**","规则文件"],["test","**/*Test.java","默认"],["test","**/test_*.py","默认（新增）"],["skim","**/*.md","规则文件"],["skim","**/models/**","默认"]],"newRows":[1,3,4,6],"changed":[]}],"fp":"252254bc8f79"},{"file":"src/classify.js","start":17,"end":21,"anchor":"{ path: '**/__tests__/**' },","title":"默认 test 规则补上 Python 和 Go","text":"默认的 test 规则加了三条：test_*.py、*_test.py 和 *_test.go。","kind":"normal","stack":["mergeRules","loadRules"],"vars":[{"name":"新增","value":"['**/test_*.py', '**/*_test.py', '**/*_test.go']"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"9d7b9c0ee6a0"},{"file":"src/classify.js","start":79,"end":84,"anchor":"export function classify(file, content, rules = DEFAULT_RULES) {","title":"定级别","text":"classify 没有改。它按 TIERS 的顺序匹配：auto、test、skim、entry、detail。test 排在 skim 和 detail 前面，所以测试文件总是归到 test。","kind":"normal","stack":["classify","prepare"],"vars":[{"name":"file.path","value":"\"test/core.test.js\""},{"name":"tier","value":"\"test\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"02fdd1c5e6e9"}],"fp":"42293aee866d"},{"id":"progress","title":"按指纹保留审查进度","trigger":"render \u003cdir>，重新打开审核页","what":"进度按 PR 保存。每一步有一个由代码算出的指纹。作者推了新 commit 后，只有代码变了的步骤和它所在的项要重新看。","chain":[{"text":"算指纹","kind":"code"},{"text":"读 localStorage","kind":"db"},{"text":"找出变了的步骤","kind":"code"},{"text":"写 localStorage","kind":"db"}],"files":["src/build.js","template/review.html"],"steps":[{"file":"src/build.js","start":14,"end":14,"anchor":"const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);","title":"指纹函数","text":"hash 取 SHA-1 的前 12 位十六进制。指纹只用来比较是否相同，不用于安全。","kind":"new","stack":["buildPage","render"],"vars":[],"move":{"from":"","to":"","payload":""},"data":[],"fp":"e7781b1fc1fd"},{"file":"src/build.js","start":88,"end":89,"anchor":"// 指纹只取决于文件名和这几行代码。作者推了新 commit 后，页面用它判断哪一步的代码变了。","title":"每一步的指纹","text":"每一步的指纹由文件名和这一步的代码行算出。AI 重新生成时，说明文字可能不同，但代码没变，指纹就不变。","kind":"new","stack":["buildPage","render"],"vars":[{"name":"step","value":"rules 第 4 步"},{"name":"fp","value":"\"7d31c0e8aa52\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"6e585dce6c8c"},{"file":"src/build.js","start":91,"end":91,"anchor":"})).map((flow) => ({ ...flow, fp: hash(flow.steps.map((s) => s.fp).join(',')) }));","title":"每条流程的指纹","text":"流程的指纹由它所有步骤的指纹算出。任何一步的代码变了，流程的指纹就变了。","kind":"new","stack":["buildPage","render"],"vars":[{"name":"flow.fp","value":"\"b84f2d61c903\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"8f2e8983862e"},{"file":"src/build.js","start":115,"end":121,"anchor":"// 略看、测试和没覆盖的段没有步骤，用对应文件的 patch 算指纹","title":"其他各项的指纹","text":"略看、测试和没覆盖的段没有步骤。它们的指纹由对应文件的 patch 算出。","kind":"new","stack":["buildPage","render"],"vars":[{"name":"itemFps._skim","value":"\"0c9a51e7f2b4\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"47a4ce7fcb65"},{"file":"src/build.js","start":144,"end":144,"anchor":"itemFps,","title":"放进页面数据","text":"itemFps 和每一步的 fp 都放进页面数据。","kind":"normal","stack":["buildPage","render"],"vars":[],"move":{"from":"easy-pr-review","to":"审核页","payload":"review.html（带指纹）"},"data":[],"fp":"691a33c8b3b8"},{"file":"template/review.html","start":253,"end":253,"anchor":"const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}`;","title":"进度按 PR 保存","text":"localStorage 的 key 不再包含 head commit。作者推了新 commit 后，页面仍然读到原来的进度。","kind":"normal","stack":["（页面加载）"],"vars":[{"name":"KEY","value":"\"epr:LilMuh/easy-pr-review#2\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"4c10ab55a25e"},{"file":"template/review.html","start":259,"end":267,"anchor":"// 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。","title":"读取上次的进度","text":"审核人在 95dad8a 上看过 rules 这一项，并勾了「已看」。之后作者推了 936df88，修改了 mergeRules。审核人重新打开页面。","kind":"normal","stack":["load","（页面加载）"],"vars":[],"move":{"from":"localStorage","to":"审核页","payload":"getItem(epr:LilMuh/easy-pr-review#2)"},"data":[{"table":"localStorage","cols":["key","值"],"rows":[["done.rules","\"4be0a1c97d2e\""],["seen.rules","{ 5 个指纹 }"],["known.rules","[ 7 个指纹，95dad8a 上 ]"]],"newRows":[],"changed":[]}],"fp":"03cad7ddc25e"},{"file":"template/review.html","start":269,"end":271,"anchor":"const FP = { ...D.itemFps };","title":"「已看」是否还有效","text":"勾「已看」时，页面记下这一项当时的指纹。现在 rules 的指纹变了，所以 isDone 返回 false，这一项要重新看。","kind":"new","stack":["（页面加载）"],"vars":[{"name":"S.done.rules","value":"\"4be0a1c97d2e\""},{"name":"FP.rules","value":"\"b84f2d61c903\""},{"name":"isDone('rules')","value":"false"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"62d972bfa8da"},{"file":"template/review.html","start":273,"end":277,"anchor":"// 上次保存时每条流程有哪些步骤。指纹不在其中的步骤，是作者推了新 commit 后代码变了的步骤。","title":"找出代码变了的步骤","text":"known 是上次保存时每条流程的步骤指纹。当前步骤的指纹不在 known 中，就是代码变了。本例中，rules 的第 4 步指纹变了。","kind":"new","stack":["（页面加载）"],"vars":[{"name":"known.rules","value":"[ 7 个指纹 ]"},{"name":"CHANGED","value":"{ \"7d31c0e8aa52\" }"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"df8f861a1b0a"},{"file":"template/review.html","start":280,"end":284,"anchor":"function save() {","title":"保存进度","text":"每次保存时，页面把当前的步骤指纹写进 known。","kind":"normal","stack":["save","go"],"vars":[],"move":{"from":"审核页","to":"localStorage","payload":"setItem"},"data":[{"table":"localStorage","cols":["key","值"],"rows":[["done.rules","\"4be0a1c97d2e\""],["seen.rules","{ 5 个指纹 }"],["known.rules","[ 7 个指纹，936df88 上 ]"]],"newRows":[],"changed":[{"row":2,"col":1}]}],"fp":"37d436bdf191"},{"file":"template/review.html","start":280,"end":284,"anchor":"function save() {","title":"审查注意：刷新后“代码变了”标记消失","text":"这是读代码得出的结论，没有实测。页面打开后，第一次保存就用新指纹覆盖了 known。审核人刷新页面后，CHANGED 是空的，“代码变了”的标记消失。这一项仍然要重新勾「已看」，所以不会漏审，但审核人看不出是哪一步变了。","kind":"note","stack":["save","go"],"vars":[],"move":{"from":"","to":"","payload":""},"data":[],"fp":"37d436bdf191"},{"file":"template/review.html","start":451,"end":463,"anchor":"function itemHtml(it) {","title":"在标题行标出变了几步","text":"itemHtml 用 isDone 判断这一项是否看完。流程有代码变了的步骤时，标题行显示“1 步代码变了”。评论数接在后面。调用链标签的 class 加了 k- 前缀，因为 code 和代码面板的 .code 重名，标签会被拉成整行宽。","kind":"normal","stack":["itemHtml","render"],"vars":[{"name":"changed","value":"1"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"94c5e9233b80"},{"file":"template/review.html","start":419,"end":419,"anchor":"const chips = f.steps.map((x, n) => `\u003cli>\u003cbutton type=\"button\" data-act=\"go\" data-flow=\"${esc(f.id)}\" data-n=\"${n}\" class=\"${[n === i ? 'cur' : '', seen[x.fp] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}\">\u003cspan class=\"n\">${n + 1}\u003c/span>${esc(x.title)}${CHANGED.has(x.fp) ? `\u003cspan class=\"dot-changed\" title=\"${T.changed}\">\u003c/span>` : ''}\u003c/button>\u003c/li>`).join('');","title":"步骤按钮按指纹判断","text":"看过的步骤按指纹记录。代码没变的步骤仍然显示为看过。代码变了的步骤，按钮上有一个橙色圆点。","kind":"normal","stack":["debuggerHtml","itemHtml"],"vars":[{"name":"seen[x.fp]","value":"true（第 1–3 步）"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"0222c930f74b"},{"file":"template/review.html","start":431,"end":431,"anchor":"\u003cdiv class=\"ttl\">\u003cspan>${i + 1}. ${esc(s.title)}\u003c/span>${T.kinds[s.kind] ? `\u003cspan class=\"kind ${s.kind}\">${T.kinds[s.kind]}\u003c/span>` : ''}${CHANGED.has(s.fp) ? `\u003cspan class=\"kind changed\">${T.changed}\u003c/span>` : ''}\u003cspan class=\"where\">${esc(where)}\u003c/span>\u003c/div>","title":"当前步骤标出“代码变了”","text":"当前步骤的代码变了时，标题旁边显示“代码变了”。","kind":"normal","stack":["debuggerHtml","itemHtml"],"vars":[{"name":"CHANGED.has(s.fp)","value":"true"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"071394d080b8"},{"file":"template/review.html","start":561,"end":561,"anchor":"(S.seen[id] ||= {})[f.steps[n].fp] = true;","title":"记下看过的步骤","text":"go 用步骤的指纹记录看过，不再用步骤的序号。AI 重新生成时，步骤的顺序可能变化，指纹不受影响。","kind":"normal","stack":["go","keydown"],"vars":[{"name":"S.seen.rules['7d31c0e8aa52']","value":"true"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"b5e3edfd7a94"},{"file":"template/review.html","start":568,"end":568,"anchor":"S.done[id] = on ? FP[id] : null;","title":"勾「已看」时记下指纹","text":"setDone 记下这一项当前的指纹。取消勾选时记为 null。","kind":"normal","stack":["setDone","click"],"vars":[{"name":"S.done.rules","value":"\"b84f2d61c903\""}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"d341d77adfdb"},{"file":"template/review.html","start":494,"end":494,"anchor":"const doneCount = ITEMS.filter((it) => isDone(it.id)).length;","title":"统计看完的项","text":"进度、底部的检查、总览表和目录都用 isDone 判断，结果一致。","kind":"normal","stack":["render"],"vars":[{"name":"doneCount","value":"6"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"7357f7e2e3f8"},{"file":"template/review.html","start":522,"end":532,"anchor":"${D.map.map((r) => `\u003ca class=\"grid ${isDone(r.flow) ? 'done' : ''}\" href=\"#item-${esc(r.flow)}\" data-act=\"jump\" data-id=\"${esc(r.flow)}\">\u003cspan>${esc(r.who)}\u003c/span>\u003cspan class=\"mono\" style=\"font-size:12px;color:var(--accent)\">${esc(r.entry)}\u003c/span>\u003cspan>${esc(r.external)}\u003c/span>\u003cspan>${esc(r.data)}\u003c/span>\u003c/a>`).join('')}","title":"总览表和目录","text":"总览表和目录中，看完的项显示为灰色。","kind":"normal","stack":["render"],"vars":[],"move":{"from":"","to":"","payload":""},"data":[],"fp":"a05412948235"},{"file":"template/review.html","start":629,"end":632,"anchor":"} else if (act === 'jump') {","title":"从总览表跳到一项","text":"点总览表中的一行时，这一项取消「已看」并展开，审核人可以重新看。","kind":"normal","stack":["click","（事件）"],"vars":[{"name":"S.done.rules","value":"null"}],"move":{"from":"","to":"","payload":""},"data":[],"fp":"e1960f2531dc"}],"fp":"499168193098"}],"skim":[{"name":"README.md","tags":["文档"],"what":"说明规则合并、extends、默认 test 规则、按指纹保留进度和本地服务的防护。待办中加了“跨电脑、多人共享进度”。","files":["README.md"]},{"name":"CLAUDE.md","tags":["文档"],"what":"代码结构中补充三处改动的说明。","files":["CLAUDE.md"]}],"tests":[{"path":"test/core.test.js","additions":80,"deletions":1}],"auto":[],"removed":[],"uncovered":[{"path":"template/review.html","start":59,"end":61,"lines":[[59,".chain b.k-external{border-color:transparent;background:var(--purple-soft);color:var(--purple)}"],[60,".chain b.k-db{border-color:transparent;background:var(--green-soft);color:var(--green-fg)}"],[61,".chain b.k-message{border-color:transparent;background:var(--accent-soft);color:var(--accent)}"]]},{"path":"template/review.html","start":89,"end":89,"lines":[[89,".kind.changed{background:#FFF1E5;color:#BC4C00;border-color:#FFB77C}"]]},{"path":"template/review.html","start":175,"end":175,"lines":[[175,".chips button .dot-changed{width:6px;height:6px;border-radius:3px;background:#BC4C00}"]]},{"path":"template/review.html","start":204,"end":205,"lines":[[204,"    '鼠标移到代码行上，点行首的 + 添加评论。点「建议修改」，可以写修改后的代码。',"],[205,"    '作者推了新 commit 后，代码变了的步骤标为「代码变了」，所在的项要重新勾「已看」。没变的步骤保留进度。'],"]]},{"path":"template/review.html","start":224,"end":224,"lines":[[224,"  changed: '代码变了', changedSteps: (n) => `${n} 步代码变了`,"]]},{"path":"template/review.html","start":230,"end":231,"lines":[[230,"    'Move the pointer over a code line and click + to add a comment. Click \"Suggest change\" to write new code.',"],[231,"    'After the author pushes a new commit, steps with changed code show \"Code changed\", and their item must be marked as viewed again. Steps without changes keep their progress.'],"]]},{"path":"template/review.html","start":250,"end":250,"lines":[[250,"  changed: 'Code changed', changedSteps: (n) => `${n} steps changed`,"]]}],"files":{"bin/cli.js":{"isNew":false,"additions":1,"deletions":1,"lines":{"57":[" ","    console.log(`覆盖检查：${page.uncovered.length} 段新增代码没有归到任何一步：`);",0],"58":[" ","    for (const b of page.uncovered) console.log(`  ${b.path}:${b.start}-${b.end}`);",0],"59":[" ","  } else {",0],"60":[" ","    console.log('覆盖检查：通过。');",0],"61":[" ","  }",0],"62":[" ","  return { page, problems };",0],"63":[" ","}",0],"64":[" ","",1],"65":[" ","async function startServer(dir, args) {",1],"66":[" ","  const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));",1],"67":["+","  const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });",1],"68":[" ","  console.log(`审核页：${url}`);",1],"69":[" ","  console.log(args.status ? '状态检查已经设为没有通过。全部看完后，页面把它设为通过。' : '按 Ctrl+C 停止。');",1],"70":[" ","}",1],"71":[" ","",0],"72":[" ","async function main() {",0],"73":[" ","  loadEnv();",0],"74":[" ","  const args = parseArgs(process.argv.slice(2));",0],"75":[" ","  const [cmd, target] = args._;",0],"76":[" ","  const lang = args.lang || 'zh';",0]}},"src/server.js":{"isNew":false,"additions":13,"deletions":2,"lines":{"22":[" ","function send(res, code, data) {",0],"23":[" ","  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });",0],"24":[" ","  res.end(JSON.stringify(data));",0],"25":[" ","}",0],"26":[" ","",0],"27":[" ","/** 在本地打开审核页。评论直接发到 GitHub；开启 status 时，全部看完后状态检查才通过。 */",1],"28":[" ","export async function serve(page, { port = 4173, status = false } = {}) {",1],"29":[" ","  const pr = page.pr;",1],"30":["+","  // token 每次启动随机生成，只写进 serve 返回的页面。别的网站读不到这个页面，所以拿不到 token。",1],"31":["+","  const token = crypto.randomBytes(16).toString('hex');",1],"32":["+","  const html = renderHtml(page, { serve: true, status, token });",1],"33":["+","  // 只接受这两个 Host。这样，把自己的域名解析到 127.0.0.1 的网站（DNS 重绑定）也会被拒绝。",1],"34":["+","  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);",1],"35":[" ","",1],"36":[" ","  // 开启状态检查时，先把检查设为没有通过",1],"37":[" ","  if (status) {",1],"38":[" ","    await setStatus(pr, { state: 'pending', description: '作者还没有看完审核导览', context: CONTEXT });",0],"39":[" ","  }",0],"40":[" ","",1],"41":[" ","  const server = http.createServer(async (req, res) => {",1],"42":[" ","    try {",1],"43":["+","      if (!hosts.has(req.headers.host)) {",1],"44":["+","        return send(res, 403, { error: 'host not allowed' });",1],"45":["+","      }",1],"46":["+","      if (req.url.startsWith('/api/') && req.headers['x-epr-token'] !== token) {",1],"47":["+","        return send(res, 403, { error: 'bad token' });",1],"48":["+","      }",1],"49":[" ","      if (req.method === 'GET' && req.url === '/') {",1],"50":[" ","        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });",1],"51":[" ","        return res.end(html);",1],"52":[" ","      }",0],"53":[" ","      if (req.method === 'GET' && req.url === '/api/comments') {",0],"54":[" ","        return send(res, 200, await fetchReviewComments(pr));",0],"55":[" ","      }",0],"56":[" ","      if (req.method === 'POST' && req.url === '/api/comments') {",0],"63":[" ","        return send(res, 200, { ok: true });",0],"64":[" ","      }",0],"65":[" ","      send(res, 404, { error: 'not found' });",0],"66":[" ","    } catch (e) {",0],"67":[" ","      send(res, 500, { error: String(e.stderr || e.message || e) });",0],"68":[" ","    }",0],"69":[" ","  });",1],"70":[" ","",1],"71":[" ","  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));",1],"72":["+","  return { url: `http://127.0.0.1:${port}/`, server };",1],"73":[" ","}",1],"74":[" ","",0]}},"template/review.html":{"isNew":false,"additions":44,"deletions":22,"lines":{"245":[" ","  done: (a, b) => `${a} viewed. ${b} left.`, covOk: '✓ Passed', covBad: (n) => `✕ ${n} added paragraphs not covered`,",0],"246":[" ","  covFiles: (n) => `All ${n} files have a tier.`, gateOk: 'Review complete.', gateBad: 'Review not complete.',",0],"247":[" ","  gateOkText: (s) => s ? 'The \"easy-pr-review\" status check passed.' : 'You viewed every item.', gateBadText: (n) => `${n} items left.`,",1],"248":[" ","  statusOn: 'Status check: on', local: 'Comments stay in this browser. Open the page with serve to post them to GitHub.', synced: 'Connected to GitHub. Comments go to the PR.',",1],"249":[" ","  postFail: 'The comment was not posted: ',",1],"250":["+","  changed: 'Code changed', changedSteps: (n) => `${n} steps changed`,",1],"251":[" ","};",1],"252":[" ","",1],"253":["+","const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}`;",1],"254":[" ","const SERVE = Boolean(D.mode && D.mode.serve);",1],"255":[" ","const STATUS = Boolean(D.mode && D.mode.status);",1],"256":["+","// serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。",1],"257":["+","const API_HEADERS = { 'Content-Type': 'application/json', 'X-EPR-Token': (D.mode && D.mode.token) || '' };",1],"258":[" ","",1],"259":["+","// 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。",1],"260":[" ","function load() {",1],"261":[" ","  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }",1],"262":[" ","}",1],"263":[" ","const saved = load();",0],"264":[" ","const S = {",0],"265":[" ","  done: saved.done || {}, open: saved.open || {}, pos: saved.pos || {}, seen: saved.seen || {},",0],"266":[" ","  comments: SERVE ? {} : (saved.comments || {}),",1],"267":[" ","  draft: null, statusSent: false, focus: null,",1],"268":[" ","};",1],"269":["+","const FP = { ...D.itemFps };",1],"270":["+","D.flows.forEach((f) => { FP[f.id] = f.fp; });",1],"271":["+","const isDone = (id) => Boolean(FP[id]) && S.done[id] === FP[id];",1],"272":["+","",1],"273":["+","// 上次保存时每条流程有哪些步骤。指纹不在其中的步骤，是作者推了新 commit 后代码变了的步骤。",1],"274":["+","const CHANGED = new Set();",1],"275":["+","for (const f of D.flows) {",1],"276":["+","  const known = saved.known && saved.known[f.id];",1],"277":["+","  if (known) f.steps.forEach((s) => { if (!known.includes(s.fp)) CHANGED.add(s.fp); });",1],"278":["+","}",1],"279":["+","",1],"280":[" ","function save() {",1],"281":["+","  const known = Object.fromEntries(D.flows.map((f) => [f.id, f.steps.map((s) => s.fp)]));",1],"282":["+","  const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen, known };",1],"283":[" ","  if (!SERVE) data.comments = S.comments;",1],"284":[" ","  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}",1],"285":[" ","}",1],"286":[" ","",0],"287":[" ","const esc = (s) => String(s ?? '').replace(/[&\u003c>\"']/g, (c) => ({ '&': '&amp;', '\u003c': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));",0],"288":[" ","",0],"289":[" ","const KW = new Set('public private protected static final return if else elif for while new try catch except finally throw throws raise void boolean int long class def import from as with in not and or is None True False null true false switch case default break continue async await const let var function yield lambda pass'.split(' '));",0],"290":[" ","function highlight(line) {",0],"291":[" ","  const t = line.trim();",0],"292":[" ","  if (/^(\\/\\/|#|\\/\\*|\\*)/.test(t)) return `\u003cspan class=\"tx-c\">${esc(line)}\u003c/span>`;",0],"411":[" ","",0],"412":[" ","  const snap = snapshot(f, i);",0],"413":[" ","  const tables = snap ? snap.tables.map((t) => `\u003cdiv class=\"tbl\">\u003cdiv class=\"tn\">${esc(t.table)}\u003c/div>\u003cdiv class=\"scroll\">\u003ctable>",0],"414":[" ","    \u003ctr>${t.cols.map((c) => `\u003cth>${esc(c)}\u003c/th>`).join('')}\u003c/tr>",0],"415":[" ","    ${t.rows.map((r, ri) => `\u003ctr class=\"${snap.own && t.newRows.includes(ri) ? 'new' : ''}\">${r.map((v, ci) => `\u003ctd class=\"${snap.own && t.changed.some((c) => c.row === ri && c.col === ci) ? 'chg' : ''}\">${esc(v)}\u003c/td>`).join('')}\u003c/tr>`).join('')}",0],"416":[" ","    \u003c/table>\u003c/div>${t.rows.length ? '' : `\u003cdiv class=\"pb muted\">${T.empty}\u003c/div>`}\u003c/div>`).join('') : `\u003cdiv class=\"pb muted\">${T.noData}\u003c/div>`;",1],"417":[" ","",1],"418":[" ","  const seen = S.seen[f.id] || {};",1],"419":["+","  const chips = f.steps.map((x, n) => `\u003cli>\u003cbutton type=\"button\" data-act=\"go\" data-flow=\"${esc(f.id)}\" data-n=\"${n}\" class=\"${[n === i ? 'cur' : '', seen[x.fp] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}\">\u003cspan class=\"n\">${n + 1}\u003c/span>${esc(x.title)}${CHANGED.has(x.fp) ? `\u003cspan class=\"dot-changed\" title=\"${T.changed}\">\u003c/span>` : ''}\u003c/button>\u003c/li>`).join('');",1],"420":[" ","",1],"421":[" ","  return `\u003cdiv class=\"dbg\" tabindex=\"0\" data-dbg=\"${esc(f.id)}\">",1],"422":[" ","    \u003cdiv class=\"bar\">",1],"423":[" ","      \u003cbutton type=\"button\" class=\"btn\" data-act=\"prev\" data-flow=\"${esc(f.id)}\" ${i === 0 ? 'disabled' : ''}>${T.prev}\u003c/button>",0],"424":[" ","      ${last ? `\u003cbutton type=\"button\" class=\"btn primary\" data-act=\"finish\" data-flow=\"${esc(f.id)}\">${T.finish}\u003c/button>`",0],"425":[" ","             : `\u003cbutton type=\"button\" class=\"btn\" data-act=\"next\" data-flow=\"${esc(f.id)}\">${T.next}\u003c/button>`}",0],"426":[" ","      \u003cbutton type=\"button\" class=\"btn\" data-act=\"restart\" data-flow=\"${esc(f.id)}\">${T.restart}\u003c/button>",0],"427":[" ","      \u003cspan class=\"pos\">${i + 1} / ${f.steps.length}\u003c/span>",0],"428":[" ","      ${last ? `\u003cspan class=\"hint\">${T.lastHint}\u003c/span>` : ''}",1],"429":[" ","    \u003c/div>",1],"430":[" ","    \u003cdiv class=\"now ${s.kind === 'note' ? 'note' : ''}\">",1],"431":["+","      \u003cdiv class=\"ttl\">\u003cspan>${i + 1}. ${esc(s.title)}\u003c/span>${T.kinds[s.kind] ? `\u003cspan class=\"kind ${s.kind}\">${T.kinds[s.kind]}\u003c/span>` : ''}${CHANGED.has(s.fp) ? `\u003cspan class=\"kind changed\">${T.changed}\u003c/span>` : ''}\u003cspan class=\"where\">${esc(where)}\u003c/span>\u003c/div>",1],"432":[" ","      \u003cp>${esc(s.text)}\u003c/p>",1],"433":[" ","    \u003c/div>",1],"434":[" ","    \u003cdiv class=\"dbg-main\">",1],"435":[" ","      \u003cdiv class=\"box code\">",0],"436":[" ","        \u003cdiv class=\"tab\">\u003cspan class=\"fn\">${esc(s.file)}\u003c/span>\u003cspan class=\"tag ${file.isNew ? '' : 'mod'}\">${file.isNew ? T.newFile(file.additions) : T.modFile(file.additions, file.deletions)}\u003c/span>\u003c/div>",0],"437":[" ","        \u003cdiv class=\"lines\" data-lines=\"${esc(f.id)}\">${codeLines(f, i)}\u003c/div>",0],"438":[" ","      \u003c/div>",0],"439":[" ","      \u003cdiv class=\"side\">",0],"443":[" ","        \u003cdiv class=\"box panel\">\u003ch6>${T.dataPanel}\u003c/h6>${tables}\u003c/div>",0],"444":[" ","      \u003c/div>",0],"445":[" ","    \u003c/div>",0],"446":[" ","    \u003col class=\"chips\">${chips}\u003c/ol>",0],"447":[" ","  \u003c/div>`;",0],"448":[" ","}",0],"449":[" ","",1],"450":[" ","// ---------- 页面 ----------",1],"451":[" ","function itemHtml(it) {",1],"452":["+","  const done = isDone(it.id);",1],"453":[" ","  const open = Boolean(S.open[it.id]);",1],"454":[" ","  let trig = '', count = '', outer = '', more = '', inner = '';",1],"455":[" ","  if (it.kind === 'flow') {",1],"456":[" ","    const f = it.flow;",1],"457":[" ","    trig = f.trigger;",1],"458":["+","    const changed = f.steps.filter((s) => CHANGED.has(s.fp)).length;",1],"459":["+","    if (changed) count += `\u003cspan class=\"kind changed\">${T.changedSteps(changed)}\u003c/span>`;",1],"460":[" ","    const n = commentCount(f);",1],"461":["+","    if (n) count += `\u003cspan class=\"ccount\">\u003csvg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\">\u003cpath d=\"M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z\"/>\u003c/svg>${T.comments(n)}\u003c/span>`;",1],"462":[" ","    outer = `\u003cp>${esc(f.what)}\u003c/p>",1],"463":["+","      \u003cdiv class=\"chain\">${f.chain.map((c, k) => `${k ? '\u003ci aria-hidden=\"true\">→\u003c/i>' : ''}\u003cb class=\"k-${esc(c.kind)}\">${esc(c.text)}\u003c/b>`).join('')}\u003c/div>",1],"464":[" ","      \u003cdiv class=\"files\">${f.files.map((x) => `\u003cspan>${esc(x)}\u003c/span>`).join('')}\u003c/div>`;",1],"465":[" ","    more = open ? T.collapse : T.debug(f.steps.length);",1],"466":[" ","    if (open) inner = debuggerHtml(f);",1],"467":[" ","  } else if (it.kind === 'skim') {",0],"468":[" ","    trig = `${D.skim.reduce((n, r) => n + r.files.length, 0)} files`;",0],"469":[" ","    outer = `\u003cp>${T.skimWhat}\u003c/p>`;",0],"470":[" ","    more = open ? T.hide : T.list;",0],"471":[" ","    if (open) inner = `\u003cdiv class=\"rows\">${D.skim.map((r) => `\u003cdiv class=\"r\">\u003cdiv class=\"top\">\u003cspan class=\"name\">${esc(r.name)}\u003c/span>${r.tags.map((t) => `\u003cspan class=\"tag\">${esc(t)}\u003c/span>`).join('')}\u003c/div>\u003cspan>${esc(r.what)}\u003c/span>\u003cspan class=\"muted mono\" style=\"font-size:11.5px\">${r.files.map(esc).join(' · ')}\u003c/span>\u003c/div>`).join('')}\u003c/div>`;",0],"486":[" ","      \u003clabel class=\"viewed\">\u003cinput type=\"checkbox\" data-act=\"viewed\" data-id=\"${esc(it.id)}\" ${done ? 'checked' : ''}>\u003cspan>${T.viewed}\u003c/span>\u003c/label>\u003c/div>",0],"487":[" ","    ${done ? '' : `\u003cdiv class=\"outer\">${outer}\u003c/div>",0],"488":[" ","      \u003cbutton type=\"button\" class=\"more\" data-act=\"toggle\" data-id=\"${esc(it.id)}\" aria-expanded=\"${open}\">\u003cspan class=\"chev\">▸\u003c/span>\u003cspan>${more}\u003c/span>\u003c/button>${inner}`}",0],"489":[" ","  \u003c/section>`;",0],"490":[" ","}",0],"491":[" ","",1],"492":[" ","function render() {",1],"493":[" ","  const p = D.pr;",1],"494":["+","  const doneCount = ITEMS.filter((it) => isDone(it.id)).length;",1],"495":[" ","  const all = doneCount === ITEMS.length;",1],"496":[" ","  const stateColor = { open: 'var(--green)', merged: 'var(--purple)', closed: 'var(--red)' }[p.state] || 'var(--green)';",1],"497":[" ","  const html = `",1],"498":[" ","  \u003cheader>",0],"499":[" ","    \u003cdiv class=\"muted\">\u003ca href=\"https://github.com/${esc(p.owner)}/${esc(p.repo)}\">${esc(p.owner)} / ${esc(p.repo)}\u003c/a>\u003c/div>",0],"500":[" ","    \u003ch1>${esc(p.title)} \u003cspan class=\"num\">#${p.number}\u003c/span>\u003c/h1>",0],"501":[" ","    \u003cdiv style=\"display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px\" class=\"muted\">",0],"502":[" ","      \u003cspan class=\"state\" style=\"background:${stateColor}\">${T[p.state] || p.state}\u003c/span>",0],"514":[" ","  \u003cdiv class=\"layout\">",0],"515":[" ","    \u003cmain>",0],"516":[" ","      \u003cdiv class=\"intro\">",0],"517":[" ","        \u003cdiv class=\"how\">${T.how.map((x) => `\u003cspan>${x}\u003c/span>`).join('')}\u003c/div>",0],"518":[" ","        \u003cdiv class=\"box terms\">\u003cdiv style=\"font-weight:600;margin-bottom:6px\">${T.terms}\u003c/div>${D.terms.map((t) => `\u003cdiv class=\"row\">\u003cb>${esc(t.word)}\u003c/b>\u003cspan class=\"muted\">${esc(t.text)}\u003c/span>\u003c/div>`).join('')}\u003c/div>",0],"519":[" ","      \u003c/div>",1],"520":[" ","      \u003cdiv class=\"box map\">",1],"521":[" ","        \u003cdiv class=\"grid head\">\u003cspan>${T.who}\u003c/span>\u003cspan>${T.entry}\u003c/span>\u003cspan>${T.external}\u003c/span>\u003cspan>${T.data}\u003c/span>\u003c/div>",1],"522":["+","        ${D.map.map((r) => `\u003ca class=\"grid ${isDone(r.flow) ? 'done' : ''}\" href=\"#item-${esc(r.flow)}\" data-act=\"jump\" data-id=\"${esc(r.flow)}\">\u003cspan>${esc(r.who)}\u003c/span>\u003cspan class=\"mono\" style=\"font-size:12px;color:var(--accent)\">${esc(r.entry)}\u003c/span>\u003cspan>${esc(r.external)}\u003c/span>\u003cspan>${esc(r.data)}\u003c/span>\u003c/a>`).join('')}",1],"523":[" ","      \u003c/div>",1],"524":[" ","      ${ITEMS.map(itemHtml).join('')}",1],"525":[" ","      \u003csection class=\"box gate\" style=\"border-color:${all ? 'var(--green)' : 'var(--line)'}\">",1],"526":[" ","        \u003cspan class=\"dot\" style=\"background:${all ? 'var(--green)' : 'var(--red)'}\" aria-hidden=\"true\">${all ? '✓' : '✕'}\u003c/span>",0],"527":[" ","        \u003cdiv class=\"txt\">\u003cb>${all ? T.gateOk : T.gateBad}\u003c/b>\u003cspan class=\"muted\">${all ? T.gateOkText(STATUS && S.statusSent) : T.gateBadText(ITEMS.length - doneCount)}\u003c/span>\u003c/div>",0],"528":[" ","      \u003c/section>",0],"529":[" ","    \u003c/main>",1],"530":[" ","    \u003caside>",1],"531":[" ","      \u003csection>\u003ch2>${T.progress}\u003c/h2>\u003cdiv class=\"progress\">\u003ci style=\"width:${Math.round(doneCount / ITEMS.length * 100)}%\">\u003c/i>\u003c/div>\u003cspan>${T.done(doneCount, ITEMS.length - doneCount)}\u003c/span>${STATUS ? `\u003cspan class=\"muted\">${T.statusOn}\u003c/span>` : ''}\u003c/section>",1],"532":["+","      \u003csection class=\"toc\">\u003ch2>${T.toc}\u003c/h2>${ITEMS.map((it) => `\u003ca href=\"#item-${esc(it.id)}\" class=\"${isDone(it.id) ? 'done' : ''}\" data-act=\"jump\" data-id=\"${esc(it.id)}\">\u003cspan class=\"sq\">\u003c/span>\u003cspan>${esc(it.title)}\u003c/span>\u003c/a>`).join('')}\u003c/section>",1],"533":[" ","      \u003csection>\u003ch2>${T.coverage}\u003c/h2>${D.uncovered.length ? `\u003cspan class=\"bad\">${T.covBad(D.uncovered.length)}\u003c/span>` : `\u003cspan class=\"ok\">${T.covOk}\u003c/span>`}\u003cspan>${T.covFiles(p.fileCount)}\u003c/span>\u003c/section>",1],"534":[" ","    \u003c/aside>",1],"535":[" ","  \u003c/div>`;",1],"536":[" ","",0],"537":[" ","  const app = document.getElementById('app');",0],"538":[" ","  app.innerHTML = html;",0],"539":[" ","  // 当前行滚到代码框上部",0],"540":[" ","  app.querySelectorAll('.lines').forEach((box) => {",0],"553":[" ","  if (all && STATUS && !S.statusSent) sendStatus();",0],"554":[" ","}",0],"555":[" ","",0],"556":[" ","// ---------- 动作 ----------",0],"557":[" ","function go(id, n) {",0],"558":[" ","  const f = D.flows.find((x) => x.id === id);",1],"559":[" ","  if (n \u003c 0 || n >= f.steps.length) return;",1],"560":[" ","  S.pos[id] = n;",1],"561":["+","  (S.seen[id] ||= {})[f.steps[n].fp] = true;",1],"562":[" ","  S.focus = id;",1],"563":[" ","  save();",1],"564":[" ","  render();",1],"565":[" ","}",1],"566":[" ","",1],"567":[" ","function setDone(id, on) {",1],"568":["+","  S.done[id] = on ? FP[id] : null;",1],"569":[" ","  if (on) S.open[id] = false;",1],"570":[" ","  save();",1],"571":[" ","  render();",1],"572":[" ","}",0],"573":[" ","",0],"574":[" ","async function submitDraft() {",0],"575":[" ","  const d = S.draft;",0],"576":[" ","  const body = d.body.trim() + (d.sug ? `\\n\\n\\`\\`\\`suggestion\\n${d.code}\\n\\`\\`\\`` : '');",0],"577":[" ","  const i = d.key.lastIndexOf(':');",0],"578":[" ","  const file = d.key.slice(0, i), line = Number(d.key.slice(i + 1));",1],"579":[" ","  let comment;",1],"580":[" ","  if (SERVE) {",1],"581":["+","    const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, body }) });",1],"582":[" ","    const data = await res.json();",1],"583":[" ","    if (!res.ok) {",1],"584":[" ","      d.error = T.postFail + data.error;",1],"585":[" ","      render();",0],"586":[" ","      return;",0],"587":[" ","    }",0],"588":[" ","    comment = { id: data.id, author: data.author, body: data.body, when: T.justNow, url: data.url };",0],"589":[" ","  } else {",0],"590":[" ","    comment = { id: Date.now(), author: 'you', body, when: new Date().toLocaleString() };",0],"591":[" ","  }",0],"592":[" ","  (S.comments[d.key] ||= []).push(comment);",0],"593":[" ","  S.draft = null;",0],"594":[" ","  save();",0],"595":[" ","  render();",0],"596":[" ","}",0],"597":[" ","",0],"598":[" ","async function loadComments() {",1],"599":[" ","  if (!SERVE) return;",1],"600":[" ","  try {",1],"601":["+","    const list = await (await fetch('/api/comments', { headers: API_HEADERS })).json();",1],"602":[" ","    for (const c of list) {",1],"603":[" ","      if (c.side !== 'RIGHT' || !c.line) continue;",1],"604":[" ","      (S.comments[`${c.path}:${c.line}`] ||= []).push({ id: c.id, author: c.author, body: c.body, when: new Date(c.createdAt).toLocaleString(), url: c.url });",1],"605":[" ","    }",0],"606":[" ","    render();",0],"607":[" ","  } catch {}",0],"608":[" ","}",0],"609":[" ","",0],"610":[" ","async function sendStatus() {",1],"611":[" ","  S.statusSent = true;",1],"612":[" ","  try {",1],"613":["+","    await fetch('/api/status', { method: 'POST', headers: API_HEADERS });",1],"614":[" ","  } catch {",1],"615":[" ","    S.statusSent = false;",1],"616":[" ","  }",1],"617":[" ","  render();",0],"618":[" ","}",0],"619":[" ","",0],"620":[" ","document.addEventListener('click', (e) => {",0],"621":[" ","  const el = e.target.closest('[data-act]');",0],"622":[" ","  if (!el || el.dataset.act === 'viewed') return;",0],"623":[" ","  const act = el.dataset.act;",0],"624":[" ","  if (act === 'toggle') {",0],"625":[" ","    S.open[el.dataset.id] = !S.open[el.dataset.id];",0],"626":[" ","    S.focus = S.open[el.dataset.id] ? el.dataset.id : null;",0],"627":[" ","    save();",0],"628":[" ","    render();",1],"629":[" ","  } else if (act === 'jump') {",1],"630":[" ","    const id = el.dataset.id;",1],"631":["+","    S.done[id] = null;",1],"632":[" ","    S.open[id] = true;",1],"633":[" ","    save();",1],"634":[" ","    render();",1],"635":[" ","    document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });",0],"636":[" ","    e.preventDefault();",0],"637":[" ","  } else if (act === 'prev') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) - 1);",0],"638":[" ","  else if (act === 'next') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) + 1);",0],"639":[" ","  else if (act === 'restart') go(el.dataset.flow, 0);",0],"640":[" ","  else if (act === 'go') go(el.dataset.flow, Number(el.dataset.n));",0]}},"src/prepare.js":{"isNew":false,"additions":3,"deletions":3,"lines":{"39":[" ","  const meta = { ...pr, lang, preparedAt: new Date().toISOString() };",0],"40":[" ","  fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify(meta, null, 2));",0],"41":[" ","  fs.writeFileSync(path.join(dir, 'schema.json'), JSON.stringify(FLOWS_SCHEMA, null, 2));",0],"42":[" ","  fs.writeFileSync(path.join(dir, 'instructions.md'), instructions(lang));",0],"43":[" ","  fs.writeFileSync(path.join(dir, 'context.md'), context(meta, dir));",0],"44":[" ","  return dir;",0],"45":[" ","}",0],"46":[" ","",1],"47":[" ","async function loadRules(ref, sha, rulesPath) {",1],"48":[" ","  // 命令行给的规则文件优先，其次是被审仓库根目录的 .easy-pr-review.json",1],"49":["+","  if (rulesPath) return mergeRules(JSON.parse(fs.readFileSync(rulesPath, 'utf8')));",1],"50":[" ","  const text = await fetchContent(ref, sha, '.easy-pr-review.json');",1],"51":["+","  return mergeRules(text ? JSON.parse(text) : null);",1],"52":[" ","}",1],"53":[" ","",1],"54":[" ","/** 写作要求。API 路线把它作为 system prompt；Claude Code 路线读这个文件。 */",1],"55":[" ","export function instructions(lang) {",0],"56":[" ","  const file = lang === 'en' ? 'instructions.en.md' : 'instructions.zh.md';",0],"57":[" ","  return fs.readFileSync(path.join(ROOT, 'prompts', file), 'utf8');",0],"58":[" ","}",0],"59":[" ","",0]}},"src/classify.js":{"isNew":false,"additions":11,"deletions":0,"lines":{"9":[" ","    { path: '**/package-lock.json' },",0],"10":[" ","    { path: '**/*.lock' },",0],"11":[" ","    { path: '**/generated/**' },",0],"12":[" ","  ],",0],"13":[" ","  test: [",0],"14":[" ","    { path: '**/*Test.java' },",0],"15":[" ","    { path: '**/*.test.*' },",1],"16":[" ","    { path: '**/*.spec.*' },",1],"17":[" ","    { path: '**/__tests__/**' },",1],"18":["+","    { path: '**/test_*.py' },",1],"19":["+","    { path: '**/*_test.py' },",1],"20":["+","    { path: '**/*_test.go' },",1],"21":[" ","    { path: 'test/**' },",1],"22":[" ","    { path: 'tests/**' },",1],"23":[" ","  ],",1],"24":[" ","  skim: [",0],"25":[" ","    { path: '**/models/**' },",0],"26":[" ","    { path: '**/dto/**' },",0],"27":[" ","    { path: '**/*Repository.java' },",0],"28":[" ","    { path: '**/*.graphqls' },",0],"29":[" ","    { path: '**/*.yml' },",0],"35":[" ","  entry: [",0],"36":[" ","    { path: '**/controllers/**' },",0],"37":[" ","    { path: '**/tasks/**' },",0],"38":[" ","  ],",0],"39":[" ","  detail: [],",1],"40":[" ","};",1],"41":[" ","",1],"42":["+","/** 把仓库的规则文件和默认规则合并。同一级别的规则同时生效；规则文件写了 \"extends\": false 时只用规则文件。 */",1],"43":["+","export function mergeRules(config) {",1],"44":["+","  if (!config) return DEFAULT_RULES;",1],"45":["+","  const tiers = config.tiers || {};",1],"46":["+","  if (config.extends === false) return tiers;",1],"47":["+","  return Object.fromEntries(TIERS.map((tier) => [tier, [...(tiers[tier] || []), ...DEFAULT_RULES[tier]]]));",1],"48":["+","}",1],"49":["+","",1],"50":[" ","/** 把 glob 转成正则。** 匹配任意层目录，* 匹配一层中的任意字符。 */",1],"51":[" ","export function globToRegex(glob) {",1],"52":[" ","  let re = '';",1],"53":[" ","  for (let i = 0; i \u003c glob.length; i++) {",0],"54":[" ","    const c = glob[i];",0],"55":[" ","    if (glob.startsWith('**/', i)) {",0],"71":[" ","",0],"72":[" ","function matches(rule, file, content) {",0],"73":[" ","  if (rule.path && !globToRegex(rule.path).test(file.path)) return false;",0],"74":[" ","  if (rule.contains && !(content && new RegExp(rule.contains, 'm').test(content))) return false;",0],"75":[" ","  return Boolean(rule.path || rule.contains);",0],"76":[" ","}",0],"77":[" ","",0],"78":[" ","/** 给一个文件定级别。删除的文件归到 auto。 */",0],"79":[" ","export function classify(file, content, rules = DEFAULT_RULES) {",0],"80":[" ","  if (file.status === 'removed') return 'auto';",0],"81":[" ","  for (const tier of TIERS) {",0],"82":[" ","    if ((rules[tier] || []).some((rule) => matches(rule, file, content))) return tier;",0],"83":[" ","  }",0],"84":[" ","  return 'detail';",0],"85":[" ","}",0],"86":[" ","",0]}},"src/build.js":{"isNew":false,"additions":15,"deletions":2,"lines":{"6":[" ","const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));",0],"7":[" ","",0],"8":[" ","/** 每一步在当前行前后显示这么多行代码。 */",0],"9":[" ","const WINDOW = 8;",0],"10":[" ","",0],"11":[" ","/** 只有空行、import、括号或注释的行。新增块全是这种行时，不算漏掉。 */",1],"12":[" ","const TRIVIAL = /^\\s*($|(import|package|from\\s+\\S+\\s+import)\\b|[{}()[\\];,]+\\s*$|(\\/\\/|#|\\/\\*|\\*))/;",1],"13":[" ","",1],"14":["+","const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);",1],"15":["+","",1],"16":[" ","/** 用 anchor 校正行号。AI 给的行号偏了时，在附近找 anchor 所在的行。 */",1],"17":[" ","export function fixStep(step, lines) {",1],"18":[" ","  const anchor = step.anchor.trim();",1],"19":[" ","  const span = Math.max(0, step.end - step.start);",0],"20":[" ","  const at = (n) => n >= 1 && n \u003c= lines.length && lines[n - 1].includes(anchor);",0],"21":[" ","  if (!anchor || at(step.start)) return { ...step, end: Math.min(step.start + span, lines.length) };",0],"22":[" ","",0],"80":[" ","    steps: flow.steps.map((step, i) => {",0],"81":[" ","      const lines = sources[step.file];",0],"82":[" ","      if (!lines) {",0],"83":[" ","        problems.push(`${flow.id} 第 ${i + 1} 步：PR 中没有文件 ${step.file}`);",0],"84":[" ","        return { ...step, missing: true };",0],"85":[" ","      }",1],"86":[" ","      const fixed = fixStep(step, lines);",1],"87":[" ","      if (fixed.missing) problems.push(`${flow.id} 第 ${i + 1} 步：${step.file} 中找不到 anchor「${step.anchor}」`);",1],"88":["+","      // 指纹只取决于文件名和这几行代码。作者推了新 commit 后，页面用它判断哪一步的代码变了。",1],"89":["+","      return { ...fixed, fp: hash(`${step.file}\\n${lines.slice(fixed.start - 1, fixed.end).join('\\n')}`) };",1],"90":[" ","    }).filter((s) => !s.missing),",1],"91":["+","  })).map((flow) => ({ ...flow, fp: hash(flow.steps.map((s) => s.fp).join(',')) }));",1],"92":[" ","",1],"93":[" ","  // 只带上每一步前后的代码行，审核页不需要整个文件",1],"94":[" ","  const files = {};",1],"95":[" ","  for (const flow of flows) {",0],"96":[" ","    for (const s of flow.steps) {",0],"97":[" ","      const info = byPath[s.file];",0],"98":[" ","      const lines = sources[s.file];",0],"99":[" ","      const added = new Set(info.added);",0],"107":[" ","    }",0],"108":[" ","  }",0],"109":[" ","",0],"110":[" ","  const uncovered = coverage(meta.files, flows, sources).map((b) => ({",0],"111":[" ","    ...b,",0],"112":[" ","    lines: sources[b.path].slice(b.start - 1, b.end).map((t, i) => [b.start + i, t]),",1],"113":[" ","  }));",1],"114":[" ","",1],"115":["+","  // 略看、测试和没覆盖的段没有步骤，用对应文件的 patch 算指纹",1],"116":["+","  const patches = (pred) => hash(meta.files.filter(pred).map((f) => `${f.path}\\n${f.patch}`).join('\\n'));",1],"117":["+","  const itemFps = {",1],"118":["+","    _skim: patches((f) => f.tier === 'skim'),",1],"119":["+","    _checks: patches((f) => ['test', 'auto'].includes(f.tier)),",1],"120":["+","    _uncovered: hash(JSON.stringify(uncovered)),",1],"121":["+","  };",1],"122":["+","",1],"123":[" ","  const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')",1],"124":[" ","    .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));",1],"125":[" ","",1],"126":[" ","  return {",0],"127":[" ","    page: {",0],"128":[" ","      lang: meta.lang,",0],"129":[" ","      pr: {",0],"136":[" ","      map: flowsDoc.map,",0],"137":[" ","      flows,",0],"138":[" ","      skim: flowsDoc.skim,",0],"139":[" ","      tests: list('test'),",0],"140":[" ","      auto: list('auto'),",0],"141":[" ","      removed: meta.files.filter((f) => f.status === 'removed').map((f) => ({ path: f.path, deletions: f.deletions })),",1],"142":[" ","      uncovered,",1],"143":[" ","      files,",1],"144":["+","      itemFps,",1],"145":[" ","    },",1],"146":[" ","    problems,",1],"147":[" ","  };",1],"148":[" ","}",0],"149":[" ","",0],"150":[" ","/** 把数据放进模板，返回完整的 HTML。 */",0],"151":[" ","export function renderHtml(page, mode = {}) {",0],"152":[" ","  const template = fs.readFileSync(path.join(ROOT, 'template', 'review.html'), 'utf8');",0]}}},"itemFps":{"_skim":"c8c2ae16c7fe","_checks":"297b231486ca","_uncovered":"df6d13bf70fc"},"mode":{}};
+const ZH = D.lang !== 'en';
+const T = ZH ? {
+  open: 'Open', merged: 'Merged', closed: 'Closed', conversation: '对话', files: '修改的文件', tour: '审核导览',
+  how: ['这一页按<b>数据流动的顺序</b>排列 PR 的改动。', '每一项先显示外层：谁触发，走哪个入口，读写什么。',
+    '点「单步调试」打开调试器。点「下一步」或按 → 键，执行一步。最后一步的按钮是「完成」。',
+    '左边显示当前行。右边显示数据流向、调用栈、变量和数据。黄色表示这一步变化的值，绿色表示这一步新增的行。',
+    '鼠标移到代码行上，点行首的 + 添加评论。点「建议修改」，可以写修改后的代码。',
+    '作者推了新 commit 后，代码变了的步骤标为「代码变了」，所在的项要重新勾「已看」。没变的步骤保留进度。'],
+  terms: '术语', who: '谁触发', entry: '入口', external: '外部服务', data: '数据',
+  viewed: '已看', debug: (n) => `单步调试（${n} 步）`, collapse: '收起调试器', list: '看文件列表', hide: '收起',
+  prev: '◀ 上一步', next: '下一步 ▶', finish: '✓ 完成', restart: '⟲ 重来', lastHint: '这是最后一步。点「完成」，这一项标为已看。',
+  kinds: { new: '这次新增', branch: '本例不走这条分支', note: '审查注意' },
+  flow: '数据流向', stack: '调用栈', vars: '变量', dataPanel: '数据', idle: '这一步没有跨系统的数据流动。',
+  noVars: '这一步没有要看的变量。', noData: '这条流程到这一步还没有读写数据。', empty: '（空）',
+  newFile: (n) => `新文件 · ${n} 行`, modFile: (a, d) => `修改 · +${a} −${d}`,
+  addAt: (n) => `在第 ${n} 行添加评论`, suggest: '± 建议修改', placeholder: '写下评论', sugLabel: (n) => `修改后的代码。这一段代码会替换第 ${n} 行。`,
+  cancel: '取消', submit: '添加单条评论', reply: '回复…', del: '删除', justNow: '刚刚', sugTitle: '建议修改',
+  comments: (n) => `${n} 条评论`, skim: '略看：模型、DTO、查询和配置', skimWhat: '这些文件只定义数据结构、查询方法和配置。看名字、标签和一句话说明。',
+  checks: '测试和自动核对', checksWhat: '测试文件附在对应的流程上。下面的文件由测试或脚本核对。删除的文件要确认没有其他代码引用。',
+  test: '测试', auto: '自动核对', removed: '已删除', uncoveredTitle: '没有归类的改动',
+  uncoveredWhat: '这些新增的代码段不在任何一步中。请直接看代码。', progress: '审查进度', toc: '目录', coverage: '覆盖检查',
+  done: (a, b) => `已看 ${a} 项。还有 ${b} 项。`, covOk: '✓ 通过', covBad: (n) => `✕ ${n} 段新增代码没有归类`,
+  covFiles: (n) => `${n} 个文件都已分级。`, gateOk: '审查完成。', gateBad: '审查没有完成。',
+  gateOkText: (s) => s ? '状态检查“easy-pr-review”已经通过。' : '全部看完了。', gateBadText: (n) => `还有 ${n} 项没有看。`,
+  statusOn: '状态检查：开启', local: '评论只保存在这个浏览器中。用 serve 打开时，评论会发到 GitHub。', synced: '已连接 GitHub。评论会发到 PR。',
+  postFail: '评论没有发出去：',
+  changed: '代码变了', changedSteps: (n) => `${n} 步代码变了`,
+} : {
+  open: 'Open', merged: 'Merged', closed: 'Closed', conversation: 'Conversation', files: 'Files changed', tour: 'Review tour',
+  how: ['This page orders the changes of the PR <b>by the way the data moves</b>.', 'Each item first shows who triggers it, the entry point, and what it reads and writes.',
+    'Click "Step through" to open the debugger. Click "Next" or press → to run one step. The last step shows "Done".',
+    'The left side shows the current line. The right side shows data flow, call stack, variables, and data. Yellow marks values that change in this step. Green marks rows that this step adds.',
+    'Move the pointer over a code line and click + to add a comment. Click "Suggest change" to write new code.',
+    'After the author pushes a new commit, steps with changed code show "Code changed", and their item must be marked as viewed again. Steps without changes keep their progress.'],
+  terms: 'Terms', who: 'Trigger', entry: 'Entry', external: 'External', data: 'Data',
+  viewed: 'Viewed', debug: (n) => `Step through (${n} steps)`, collapse: 'Close debugger', list: 'Show files', hide: 'Hide',
+  prev: '◀ Back', next: 'Next ▶', finish: '✓ Done', restart: '⟲ Restart', lastHint: 'This is the last step. Click "Done" to mark this item as viewed.',
+  kinds: { new: 'New in this PR', branch: 'Not taken in this example', note: 'Review note' },
+  flow: 'Data flow', stack: 'Call stack', vars: 'Variables', dataPanel: 'Data', idle: 'No data moves between systems in this step.',
+  noVars: 'No variables to show in this step.', noData: 'This flow has not read or written data yet.', empty: '(empty)',
+  newFile: (n) => `New file · ${n} lines`, modFile: (a, d) => `Modified · +${a} −${d}`,
+  addAt: (n) => `Add a comment on line ${n}`, suggest: '± Suggest change', placeholder: 'Leave a comment', sugLabel: (n) => `New code. It replaces line ${n}.`,
+  cancel: 'Cancel', submit: 'Add single comment', reply: 'Reply…', del: 'Delete', justNow: 'just now', sugTitle: 'Suggested change',
+  comments: (n) => `${n} comments`, skim: 'Skim: models, DTOs, queries, config', skimWhat: 'These files only define data, queries, and config. Check the names, tags, and the one-line summary.',
+  checks: 'Tests and automatic checks', checksWhat: 'Tests belong to the flows. Tests or scripts check the files below. For deleted files, make sure no other code uses them.',
+  test: 'Test', auto: 'Auto', removed: 'Deleted', uncoveredTitle: 'Changes not in any step',
+  uncoveredWhat: 'These added paragraphs are not in any step. Read the code directly.', progress: 'Progress', toc: 'Contents', coverage: 'Coverage',
+  done: (a, b) => `${a} viewed. ${b} left.`, covOk: '✓ Passed', covBad: (n) => `✕ ${n} added paragraphs not covered`,
+  covFiles: (n) => `All ${n} files have a tier.`, gateOk: 'Review complete.', gateBad: 'Review not complete.',
+  gateOkText: (s) => s ? 'The "easy-pr-review" status check passed.' : 'You viewed every item.', gateBadText: (n) => `${n} items left.`,
+  statusOn: 'Status check: on', local: 'Comments stay in this browser. Open the page with serve to post them to GitHub.', synced: 'Connected to GitHub. Comments go to the PR.',
+  postFail: 'The comment was not posted: ',
+  changed: 'Code changed', changedSteps: (n) => `${n} steps changed`,
+};
+
+const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}`;
+const SERVE = Boolean(D.mode && D.mode.serve);
+const STATUS = Boolean(D.mode && D.mode.status);
+// serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。
+const API_HEADERS = { 'Content-Type': 'application/json', 'X-EPR-Token': (D.mode && D.mode.token) || '' };
+
+// 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+}
+const saved = load();
+const S = {
+  done: saved.done || {}, open: saved.open || {}, pos: saved.pos || {}, seen: saved.seen || {},
+  comments: SERVE ? {} : (saved.comments || {}),
+  draft: null, statusSent: false, focus: null,
+};
+const FP = { ...D.itemFps };
+D.flows.forEach((f) => { FP[f.id] = f.fp; });
+const isDone = (id) => Boolean(FP[id]) && S.done[id] === FP[id];
+
+// 上次保存时每条流程有哪些步骤。指纹不在其中的步骤，是作者推了新 commit 后代码变了的步骤。
+const CHANGED = new Set();
+for (const f of D.flows) {
+  const known = saved.known && saved.known[f.id];
+  if (known) f.steps.forEach((s) => { if (!known.includes(s.fp)) CHANGED.add(s.fp); });
+}
+
+function save() {
+  const known = Object.fromEntries(D.flows.map((f) => [f.id, f.steps.map((s) => s.fp)]));
+  const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen, known };
+  if (!SERVE) data.comments = S.comments;
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const KW = new Set('public private protected static final return if else elif for while new try catch except finally throw throws raise void boolean int long class def import from as with in not and or is None True False null true false switch case default break continue async await const let var function yield lambda pass'.split(' '));
+function highlight(line) {
+  const t = line.trim();
+  if (/^(\/\/|#|\/\*|\*)/.test(t)) return `<span class="tx-c">${esc(line)}</span>`;
+  let out = '', last = 0, m;
+  const re = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|((?:\/\/|#).*$)|(@[A-Za-z_]+)|(\b[A-Za-z_]+\b)/g;
+  while ((m = re.exec(line))) {
+    out += esc(line.slice(last, m.index));
+    if (m[1]) out += `<span class="tx-s">${esc(m[1])}</span>`;
+    else if (m[2]) out += `<span class="tx-c">${esc(m[2])}</span>`;
+    else if (m[3]) out += `<span class="tx-a">${esc(m[3])}</span>`;
+    else out += KW.has(m[4]) ? `<span class="tx-k">${m[4]}</span>` : m[4];
+    last = re.lastIndex;
+  }
+  return out + esc(line.slice(last)) || ' ';
+}
+
+// ---------- 条目 ----------
+const ITEMS = [];
+D.flows.forEach((f) => ITEMS.push({ id: f.id, kind: 'flow', title: f.title, flow: f }));
+if (D.skim && D.skim.length) ITEMS.push({ id: '_skim', kind: 'skim', title: T.skim });
+if (D.tests.length || D.auto.length || D.removed.length) ITEMS.push({ id: '_checks', kind: 'checks', title: T.checks });
+if (D.uncovered.length) ITEMS.push({ id: '_uncovered', kind: 'uncovered', title: T.uncoveredTitle });
+
+function commentCount(flow) {
+  let n = 0;
+  for (const [key, list] of Object.entries(S.comments)) {
+    const i = key.lastIndexOf(':');
+    const file = key.slice(0, i), no = Number(key.slice(i + 1));
+    if (flow.steps.some((s) => s.file === file && no >= s.start - 8 && no <= s.end + 8)) n += list.length;
+  }
+  return n;
+}
+
+// ---------- 调试器 ----------
+function codeLines(f, i) {
+  const s = f.steps[i];
+  const file = D.files[s.file];
+  const bps = new Set(f.steps.filter((x) => x.file === s.file).map((x) => x.start));
+  const nos = Object.keys(file.lines).map(Number).filter((n) => n >= s.start - 8 && n <= s.end + 8).sort((a, b) => a - b);
+  let html = '', prev = null;
+  for (const no of nos) {
+    // 不连续的行之间画一个省略行
+    if (prev !== null && no !== prev + 1) html += '<div class="ln gap"><span class="c-add"></span><span class="c-bp"></span><span class="c-no"></span><span class="c-gm"></span><span class="c-tx">⋯</span></div>';
+    prev = no;
+    const [mark, text, commentable] = file.lines[no];
+    const hl = no >= s.start && no <= s.end;
+    const cls = ['ln', hl ? 'hl' : mark === '+' ? 'add' : '', no === s.start ? 'first' : '', bps.has(no) ? 'bp' : ''].join(' ');
+    const add = commentable ? `<button type="button" data-act="add" data-key="${esc(s.file + ':' + no)}" aria-label="${esc(T.addAt(no))}">+</button>` : '';
+    html += `<div class="${cls}" ${hl && no === s.start ? 'data-cur="1"' : ''}><span class="c-add">${add}</span><span class="c-bp"><i></i></span><span class="c-no">${no}</span><span class="c-gm">${no === s.start ? '▶' : mark === '+' ? '+' : ''}</span><span class="c-tx">${highlight(text)}</span></div>`;
+    html += threadHtml(s.file, no, text);
+  }
+  return html;
+}
+
+function splitSuggestion(body) {
+  const m = /```suggestion\n([\s\S]*?)\n?```/.exec(body);
+  return m ? { text: body.replace(m[0], '').trim(), sug: m[1] } : { text: body, sug: null };
+}
+
+function threadHtml(file, no, lineText) {
+  const key = file + ':' + no;
+  const list = S.comments[key] || [];
+  const drafting = S.draft && S.draft.key === key;
+  let html = '';
+  if (list.length) {
+    html += '<div class="inline"><div class="thread">';
+    for (const c of list) {
+      const { text, sug } = splitSuggestion(c.body);
+      html += `<div class="cm"><span class="avatar" aria-hidden="true">${esc((c.author || '?')[0].toUpperCase())}</span><div class="body">
+        <div class="meta"><b>${esc(c.author)}</b><span class="when">${esc(c.when)}</span>${c.url ? `<a class="when" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub</a>` : ''}
+        ${!SERVE ? `<button type="button" class="link-btn" data-act="del" data-key="${esc(key)}" data-id="${esc(c.id)}">${T.del}</button>` : ''}</div>
+        ${text ? `<div class="text">${esc(text)}</div>` : ''}
+        ${sug !== null ? `<div class="sug"><div class="h">${T.sugTitle}</div><div style="overflow-x:auto"><div class="l del"><span>−</span><span>${esc(lineText)}</span></div>${sug.split('\n').map((l) => `<div class="l ins"><span>+</span><span>${esc(l)}</span></div>`).join('')}</div></div>` : ''}
+      </div></div>`;
+    }
+    if (!drafting) html += `<div class="reply"><button type="button" data-act="add" data-key="${esc(key)}">${T.reply}</button></div>`;
+    html += '</div></div>';
+  }
+  if (drafting) {
+    const d = S.draft;
+    html += `<div class="inline"><div class="thread form">
+      <div class="fh"><span>${T.addAt(no)}</span><button type="button" class="btn" data-act="sug" aria-pressed="${d.sug}">${T.suggest}</button></div>
+      <div class="fb">
+        <textarea rows="3" id="draft-body" placeholder="${T.placeholder}" aria-label="${T.placeholder}">${esc(d.body)}</textarea>
+        ${d.sug ? `<span class="muted" style="font-size:12px">${T.sugLabel(no)}</span><textarea rows="2" id="draft-code" class="code-in" aria-label="${T.sugTitle}">${esc(d.code)}</textarea>` : ''}
+        <div class="actions"><span class="err" id="draft-err">${esc(d.error || '')}</span>
+          <button type="button" class="btn" data-act="cancel">${T.cancel}</button>
+          <button type="button" class="btn primary" data-act="submit" id="draft-submit" ${!d.body.trim() && !d.sug ? 'disabled' : ''}>${T.submit}</button></div>
+      </div></div></div>`;
+  }
+  return html;
+}
+
+function snapshot(f, i) {
+  for (let j = i; j >= 0; j--) {
+    if (f.steps[j].data && f.steps[j].data.length) return { tables: f.steps[j].data, own: j === i };
+  }
+  return null;
+}
+
+function debuggerHtml(f) {
+  const i = Math.min(S.pos[f.id] || 0, f.steps.length - 1);
+  const s = f.steps[i];
+  const file = D.files[s.file];
+  const last = i === f.steps.length - 1;
+  const where = `${s.file}:${s.start === s.end ? s.start : s.start + '–' + s.end}`;
+
+  const m = s.move && s.move.from ? s.move : null;
+  const names = D.actors.map((a) => a.name);
+  const from = m ? names.indexOf(m.from) : -1, to = m ? names.indexOf(m.to) : -1;
+  let lanes = D.actors.map((a) => `<span class="node ${a.kind} ${m && (a.name === m.from || a.name === m.to) ? 'on' : ''}">${esc(a.name)}</span>`).join('');
+  if (m && from >= 0 && to >= 0) {
+    const dir = to > from ? 'row' : 'row-reverse';
+    lanes += `<div class="arrow" style="grid-column:${Math.min(from, to) + 1} / ${Math.max(from, to) + 2};flex-direction:${dir}"><span></span>${to > from ? '▶' : '◀'}</div>`;
+    lanes += `<div class="payload" style="grid-column:1 / ${names.length + 1}">${esc(m.payload)}</div>`;
+  } else {
+    lanes += `<div class="idle" style="grid-column:1 / ${names.length + 1}">${T.idle}</div>`;
+  }
+
+  const prevVars = Object.fromEntries(((i > 0 && f.steps[i - 1].vars) || []).map((v) => [v.name, v.value]));
+  const vars = (s.vars || []).map((v) => `<div><span class="k">${esc(v.name)}</span><span class="v ${prevVars[v.name] !== v.value ? 'chg' : ''}">${esc(v.value)}</span></div>`).join('');
+
+  const snap = snapshot(f, i);
+  const tables = snap ? snap.tables.map((t) => `<div class="tbl"><div class="tn">${esc(t.table)}</div><div class="scroll"><table>
+    <tr>${t.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>
+    ${t.rows.map((r, ri) => `<tr class="${snap.own && t.newRows.includes(ri) ? 'new' : ''}">${r.map((v, ci) => `<td class="${snap.own && t.changed.some((c) => c.row === ri && c.col === ci) ? 'chg' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}
+    </table></div>${t.rows.length ? '' : `<div class="pb muted">${T.empty}</div>`}</div>`).join('') : `<div class="pb muted">${T.noData}</div>`;
+
+  const seen = S.seen[f.id] || {};
+  const chips = f.steps.map((x, n) => `<li><button type="button" data-act="go" data-flow="${esc(f.id)}" data-n="${n}" class="${[n === i ? 'cur' : '', seen[x.fp] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}"><span class="n">${n + 1}</span>${esc(x.title)}${CHANGED.has(x.fp) ? `<span class="dot-changed" title="${T.changed}"></span>` : ''}</button></li>`).join('');
+
+  return `<div class="dbg" tabindex="0" data-dbg="${esc(f.id)}">
+    <div class="bar">
+      <button type="button" class="btn" data-act="prev" data-flow="${esc(f.id)}" ${i === 0 ? 'disabled' : ''}>${T.prev}</button>
+      ${last ? `<button type="button" class="btn primary" data-act="finish" data-flow="${esc(f.id)}">${T.finish}</button>`
+             : `<button type="button" class="btn" data-act="next" data-flow="${esc(f.id)}">${T.next}</button>`}
+      <button type="button" class="btn" data-act="restart" data-flow="${esc(f.id)}">${T.restart}</button>
+      <span class="pos">${i + 1} / ${f.steps.length}</span>
+      ${last ? `<span class="hint">${T.lastHint}</span>` : ''}
+    </div>
+    <div class="now ${s.kind === 'note' ? 'note' : ''}">
+      <div class="ttl"><span>${i + 1}. ${esc(s.title)}</span>${T.kinds[s.kind] ? `<span class="kind ${s.kind}">${T.kinds[s.kind]}</span>` : ''}${CHANGED.has(s.fp) ? `<span class="kind changed">${T.changed}</span>` : ''}<span class="where">${esc(where)}</span></div>
+      <p>${esc(s.text)}</p>
+    </div>
+    <div class="dbg-main">
+      <div class="box code">
+        <div class="tab"><span class="fn">${esc(s.file)}</span><span class="tag ${file.isNew ? '' : 'mod'}">${file.isNew ? T.newFile(file.additions) : T.modFile(file.additions, file.deletions)}</span></div>
+        <div class="lines" data-lines="${esc(f.id)}">${codeLines(f, i)}</div>
+      </div>
+      <div class="side">
+        <div class="box panel"><h6>${T.flow}</h6><div class="lanes" style="grid-template-columns:repeat(${names.length},minmax(0,1fr))">${lanes}</div></div>
+        <div class="box panel"><h6>${T.stack}</h6><div class="pb stack">${(s.stack || []).map((x, k) => `<span>${k === 0 ? '▶ ' : '  '}${esc(x)}</span>`).join('')}</div></div>
+        <div class="box panel"><h6>${T.vars}</h6><div class="pb vars">${vars || `<span class="muted" style="font-family:var(--sans)">${T.noVars}</span>`}</div></div>
+        <div class="box panel"><h6>${T.dataPanel}</h6>${tables}</div>
+      </div>
+    </div>
+    <ol class="chips">${chips}</ol>
+  </div>`;
+}
+
+// ---------- 页面 ----------
+function itemHtml(it) {
+  const done = isDone(it.id);
+  const open = Boolean(S.open[it.id]);
+  let trig = '', count = '', outer = '', more = '', inner = '';
+  if (it.kind === 'flow') {
+    const f = it.flow;
+    trig = f.trigger;
+    const changed = f.steps.filter((s) => CHANGED.has(s.fp)).length;
+    if (changed) count += `<span class="kind changed">${T.changedSteps(changed)}</span>`;
+    const n = commentCount(f);
+    if (n) count += `<span class="ccount"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>${T.comments(n)}</span>`;
+    outer = `<p>${esc(f.what)}</p>
+      <div class="chain">${f.chain.map((c, k) => `${k ? '<i aria-hidden="true">→</i>' : ''}<b class="k-${esc(c.kind)}">${esc(c.text)}</b>`).join('')}</div>
+      <div class="files">${f.files.map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
+    more = open ? T.collapse : T.debug(f.steps.length);
+    if (open) inner = debuggerHtml(f);
+  } else if (it.kind === 'skim') {
+    trig = `${D.skim.reduce((n, r) => n + r.files.length, 0)} files`;
+    outer = `<p>${T.skimWhat}</p>`;
+    more = open ? T.hide : T.list;
+    if (open) inner = `<div class="rows">${D.skim.map((r) => `<div class="r"><div class="top"><span class="name">${esc(r.name)}</span>${r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div><span>${esc(r.what)}</span><span class="muted mono" style="font-size:11.5px">${r.files.map(esc).join(' · ')}</span></div>`).join('')}</div>`;
+  } else if (it.kind === 'checks') {
+    trig = `${D.tests.length + D.auto.length + D.removed.length} files`;
+    outer = `<p>${T.checksWhat}</p>`;
+    more = open ? T.hide : T.list;
+    const row = (p, tag, plus) => `<div class="r"><div class="top"><span class="name">${esc(p)}</span><span class="tag">${tag}</span><span class="plus">${plus}</span></div></div>`;
+    if (open) inner = `<div class="rows">${D.tests.map((x) => row(x.path, T.test, `+${x.additions} −${x.deletions}`)).join('')}${D.auto.map((x) => row(x.path, T.auto, `+${x.additions} −${x.deletions}`)).join('')}${D.removed.map((x) => row(x.path, T.removed, `−${x.deletions}`)).join('')}</div>`;
+  } else {
+    trig = `${D.uncovered.length} blocks`;
+    outer = `<p>${T.uncoveredWhat}</p>`;
+    more = open ? T.hide : T.list;
+    if (open) inner = `<div class="rows">${D.uncovered.map((b) => `<div class="r"><span class="name">${esc(b.path)}:${b.start}–${b.end}</span><pre class="uncovered"><code>${b.lines.map(([n, t]) => `${String(n).padStart(5)}  ${esc(t)}`).join('\n')}</code></pre></div>`).join('')}</div>`;
+  }
+  return `<section class="box item ${done ? 'done' : ''}" id="item-${esc(it.id)}">
+    <div class="item-head"><h3>${esc(it.title)}</h3><span class="trig">${esc(trig)}</span>${count}
+      <label class="viewed"><input type="checkbox" data-act="viewed" data-id="${esc(it.id)}" ${done ? 'checked' : ''}><span>${T.viewed}</span></label></div>
+    ${done ? '' : `<div class="outer">${outer}</div>
+      <button type="button" class="more" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}"><span class="chev">▸</span><span>${more}</span></button>${inner}`}
+  </section>`;
+}
+
+function render() {
+  const p = D.pr;
+  const doneCount = ITEMS.filter((it) => isDone(it.id)).length;
+  const all = doneCount === ITEMS.length;
+  const stateColor = { open: 'var(--green)', merged: 'var(--purple)', closed: 'var(--red)' }[p.state] || 'var(--green)';
+  const html = `
+  <header>
+    <div class="muted"><a href="https://github.com/${esc(p.owner)}/${esc(p.repo)}">${esc(p.owner)} / ${esc(p.repo)}</a></div>
+    <h1>${esc(p.title)} <span class="num">#${p.number}</span></h1>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px" class="muted">
+      <span class="state" style="background:${stateColor}">${T[p.state] || p.state}</span>
+      <span class="ref">${esc(p.headRef)}</span> → <span class="ref">${esc(p.baseRef)}</span>
+      <span class="mono" style="font-size:12px">${esc(p.headSha.slice(0, 7))}</span>
+      <span>· ${SERVE ? T.synced : T.local}</span>
+    </div>
+  </header>
+  <nav class="tabs" aria-label="PR">
+    <a href="${esc(p.url)}">${T.conversation}</a>
+    <a href="${esc(p.url)}/commits">Commits</a>
+    <span class="cur" aria-current="page">${T.tour} <span class="count">${doneCount}/${ITEMS.length}</span></span>
+    <a href="${esc(p.url)}/files">${T.files} <span class="count">${p.fileCount}</span></a>
+  </nav>
+  <div class="layout">
+    <main>
+      <div class="intro">
+        <div class="how">${T.how.map((x) => `<span>${x}</span>`).join('')}</div>
+        <div class="box terms"><div style="font-weight:600;margin-bottom:6px">${T.terms}</div>${D.terms.map((t) => `<div class="row"><b>${esc(t.word)}</b><span class="muted">${esc(t.text)}</span></div>`).join('')}</div>
+      </div>
+      <div class="box map">
+        <div class="grid head"><span>${T.who}</span><span>${T.entry}</span><span>${T.external}</span><span>${T.data}</span></div>
+        ${D.map.map((r) => `<a class="grid ${isDone(r.flow) ? 'done' : ''}" href="#item-${esc(r.flow)}" data-act="jump" data-id="${esc(r.flow)}"><span>${esc(r.who)}</span><span class="mono" style="font-size:12px;color:var(--accent)">${esc(r.entry)}</span><span>${esc(r.external)}</span><span>${esc(r.data)}</span></a>`).join('')}
+      </div>
+      ${ITEMS.map(itemHtml).join('')}
+      <section class="box gate" style="border-color:${all ? 'var(--green)' : 'var(--line)'}">
+        <span class="dot" style="background:${all ? 'var(--green)' : 'var(--red)'}" aria-hidden="true">${all ? '✓' : '✕'}</span>
+        <div class="txt"><b>${all ? T.gateOk : T.gateBad}</b><span class="muted">${all ? T.gateOkText(STATUS && S.statusSent) : T.gateBadText(ITEMS.length - doneCount)}</span></div>
+      </section>
+    </main>
+    <aside>
+      <section><h2>${T.progress}</h2><div class="progress"><i style="width:${Math.round(doneCount / ITEMS.length * 100)}%"></i></div><span>${T.done(doneCount, ITEMS.length - doneCount)}</span>${STATUS ? `<span class="muted">${T.statusOn}</span>` : ''}</section>
+      <section class="toc"><h2>${T.toc}</h2>${ITEMS.map((it) => `<a href="#item-${esc(it.id)}" class="${isDone(it.id) ? 'done' : ''}" data-act="jump" data-id="${esc(it.id)}"><span class="sq"></span><span>${esc(it.title)}</span></a>`).join('')}</section>
+      <section><h2>${T.coverage}</h2>${D.uncovered.length ? `<span class="bad">${T.covBad(D.uncovered.length)}</span>` : `<span class="ok">${T.covOk}</span>`}<span>${T.covFiles(p.fileCount)}</span></section>
+    </aside>
+  </div>`;
+
+  const app = document.getElementById('app');
+  app.innerHTML = html;
+  // 当前行滚到代码框上部
+  app.querySelectorAll('.lines').forEach((box) => {
+    const cur = box.querySelector('[data-cur]');
+    if (cur) box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight * 0.3);
+  });
+  if (S.focus) {
+    const el = app.querySelector(`[data-dbg="${CSS.escape(S.focus)}"]`);
+    if (el) el.focus({ preventScroll: true });
+  }
+  const ta = document.getElementById('draft-body');
+  if (ta && S.draft && S.draft.focus) {
+    ta.focus();
+    S.draft.focus = false;
+  }
+  if (all && STATUS && !S.statusSent) sendStatus();
+}
+
+// ---------- 动作 ----------
+function go(id, n) {
+  const f = D.flows.find((x) => x.id === id);
+  if (n < 0 || n >= f.steps.length) return;
+  S.pos[id] = n;
+  (S.seen[id] ||= {})[f.steps[n].fp] = true;
+  S.focus = id;
+  save();
+  render();
+}
+
+function setDone(id, on) {
+  S.done[id] = on ? FP[id] : null;
+  if (on) S.open[id] = false;
+  save();
+  render();
+}
+
+async function submitDraft() {
+  const d = S.draft;
+  const body = d.body.trim() + (d.sug ? `\n\n\`\`\`suggestion\n${d.code}\n\`\`\`` : '');
+  const i = d.key.lastIndexOf(':');
+  const file = d.key.slice(0, i), line = Number(d.key.slice(i + 1));
+  let comment;
+  if (SERVE) {
+    const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, body }) });
+    const data = await res.json();
+    if (!res.ok) {
+      d.error = T.postFail + data.error;
+      render();
+      return;
+    }
+    comment = { id: data.id, author: data.author, body: data.body, when: T.justNow, url: data.url };
+  } else {
+    comment = { id: Date.now(), author: 'you', body, when: new Date().toLocaleString() };
+  }
+  (S.comments[d.key] ||= []).push(comment);
+  S.draft = null;
+  save();
+  render();
+}
+
+async function loadComments() {
+  if (!SERVE) return;
+  try {
+    const list = await (await fetch('/api/comments', { headers: API_HEADERS })).json();
+    for (const c of list) {
+      if (c.side !== 'RIGHT' || !c.line) continue;
+      (S.comments[`${c.path}:${c.line}`] ||= []).push({ id: c.id, author: c.author, body: c.body, when: new Date(c.createdAt).toLocaleString(), url: c.url });
+    }
+    render();
+  } catch {}
+}
+
+async function sendStatus() {
+  S.statusSent = true;
+  try {
+    await fetch('/api/status', { method: 'POST', headers: API_HEADERS });
+  } catch {
+    S.statusSent = false;
+  }
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.dataset.act === 'viewed') return;
+  const act = el.dataset.act;
+  if (act === 'toggle') {
+    S.open[el.dataset.id] = !S.open[el.dataset.id];
+    S.focus = S.open[el.dataset.id] ? el.dataset.id : null;
+    save();
+    render();
+  } else if (act === 'jump') {
+    const id = el.dataset.id;
+    S.done[id] = null;
+    S.open[id] = true;
+    save();
+    render();
+    document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });
+    e.preventDefault();
+  } else if (act === 'prev') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) - 1);
+  else if (act === 'next') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) + 1);
+  else if (act === 'restart') go(el.dataset.flow, 0);
+  else if (act === 'go') go(el.dataset.flow, Number(el.dataset.n));
+  else if (act === 'finish') setDone(el.dataset.flow, true);
+  else if (act === 'add') {
+    S.draft = { key: el.dataset.key, body: '', code: '', sug: false, focus: true };
+    render();
+  } else if (act === 'sug') {
+    S.draft.sug = !S.draft.sug;
+    // 打开建议修改时，先填上这一行原来的代码
+    if (S.draft.sug) {
+      const i = S.draft.key.lastIndexOf(':');
+      S.draft.code = D.files[S.draft.key.slice(0, i)].lines[S.draft.key.slice(i + 1)][1];
+    }
+    render();
+  } else if (act === 'cancel') {
+    S.draft = null;
+    render();
+  } else if (act === 'submit') submitDraft();
+  else if (act === 'del') {
+    S.comments[el.dataset.key] = S.comments[el.dataset.key].filter((c) => String(c.id) !== el.dataset.id);
+    save();
+    render();
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.act === 'viewed') setDone(e.target.dataset.id, e.target.checked);
+});
+
+// 输入时只改数据，不重画页面，这样输入框不会失去焦点
+document.addEventListener('input', (e) => {
+  if (!S.draft) return;
+  if (e.target.id === 'draft-body') S.draft.body = e.target.value;
+  if (e.target.id === 'draft-code') S.draft.code = e.target.value;
+  const btn = document.getElementById('draft-submit');
+  if (btn) btn.disabled = !S.draft.body.trim() && !S.draft.sug;
+});
+
+document.addEventListener('keydown', (e) => {
+  const dbg = e.target.closest && e.target.closest('[data-dbg]');
+  if (!dbg || /^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  const id = dbg.dataset.dbg;
+  if (e.key === 'ArrowRight' || e.key === 'j') { e.preventDefault(); go(id, (S.pos[id] || 0) + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'k') { e.preventDefault(); go(id, (S.pos[id] || 0) - 1); }
+});
+
+document.title = `${T.tour} · ${D.pr.repo}#${D.pr.number}`;
+document.documentElement.lang = ZH ? 'zh-CN' : 'en';
+render();
+loadComments();
+</script>
+</body>
+</html>
