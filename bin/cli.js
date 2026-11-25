@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { prepare } from '../src/prepare.js';
+import { analyze, hasApiKey } from '../src/analyze.js';
+import { buildPage, renderHtml } from '../src/build.js';
+import { serve } from '../src/server.js';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+const HELP = `用法：
+  easy-pr-review review <PR链接> [--serve] [--status] [--lang zh|en]   一键：准备、分析、生成
+  easy-pr-review prepare <PR链接> [--lang zh|en] [--rules 规则文件]     拉取 PR，写出上下文包
+  easy-pr-review analyze <上下文包目录>                                 调用 Claude API，写出 flows.json
+  easy-pr-review render <上下文包目录> [--flows 文件] [--out 文件]       覆盖检查，生成审核页
+  easy-pr-review serve <上下文包目录> [--port 4173] [--status]           在本地打开审核页，评论同步到 GitHub
+
+环境变量（可以写在 .env 中）：
+  ANTHROPIC_API_KEY      Claude API key。设为 null 时，AI 这一步交给 Claude Code
+  EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5`;
+
+function parseArgs(argv) {
+  const args = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) {
+      args._.push(a);
+    } else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+      args[a.slice(2)] = argv[++i];
+    } else {
+      args[a.slice(2)] = true;
+    }
+  }
+  return args;
+}
+
+function loadEnv() {
+  // 先读当前目录的 .env，再读工具目录的 .env；已经设置的变量不覆盖
+  for (const file of [path.resolve('.env'), path.join(ROOT, '.env')]) {
+    if (fs.existsSync(file)) process.loadEnvFile(file);
+  }
+}
+
+function render(dir, { flows, out } = {}) {
+  const flowsPath = flows || path.join(dir, 'flows.json');
+  if (!fs.existsSync(flowsPath)) throw new Error(`没有 ${flowsPath}。先运行 analyze，或用 Claude Code 写出这个文件。`);
+  const { page, problems } = buildPage(dir, JSON.parse(fs.readFileSync(flowsPath, 'utf8')));
+  const file = out || path.join(dir, 'review.html');
+  fs.writeFileSync(file, renderHtml(page));
+
+  const steps = page.flows.reduce((n, f) => n + f.steps.length, 0);
+  console.log(`审核页：${file}`);
+  console.log(`${page.flows.length} 条流程，${steps} 步。`);
+  for (const p of problems) console.log(`问题：${p}`);
+  if (page.uncovered.length) {
+    console.log(`覆盖检查：${page.uncovered.length} 段新增代码没有归到任何一步：`);
+    for (const b of page.uncovered) console.log(`  ${b.path}:${b.start}-${b.end}`);
+  } else {
+    console.log('覆盖检查：通过。');
+  }
+  return { page, problems };
+}
+
+async function startServer(dir, args) {
+  const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
+  const url = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
+  console.log(`审核页：${url}`);
+  console.log(args.status ? '状态检查已经设为没有通过。全部看完后，页面把它设为通过。' : '按 Ctrl+C 停止。');
+}
+
+async function main() {
+  loadEnv();
+  const args = parseArgs(process.argv.slice(2));
+  const [cmd, target] = args._;
+  const lang = args.lang || 'zh';
+
+  if (cmd === 'prepare') {
+    const dir = await prepare(target, { lang, rulesPath: args.rules });
+    console.log(dir);
+  } else if (cmd === 'analyze') {
+    const { usage, model } = await analyze(target);
+    console.log(`flows.json 已经写出。模型 ${model}，输入 ${usage.input_tokens} tokens，输出 ${usage.output_tokens} tokens。`);
+  } else if (cmd === 'render') {
+    const { problems, page } = render(target, { flows: args.flows, out: args.out });
+    if (problems.length || page.uncovered.length) process.exitCode = 2;
+  } else if (cmd === 'serve') {
+    await startServer(target, args);
+  } else if (cmd === 'review') {
+    const dir = await prepare(target, { lang, rulesPath: args.rules });
+    console.log(`上下文包：${dir}`);
+    // 没有 API key 时，AI 这一步交给 Claude Code
+    if (!hasApiKey()) {
+      console.log('ANTHROPIC_API_KEY 是 null，所以 AI 这一步交给 Claude Code。');
+      console.log(`在 Claude Code 中打开这个仓库，然后输入：/review-pr ${target}`);
+      return;
+    }
+    console.log('正在调用 Claude 生成流程。这一步可能需要几分钟。');
+    await analyze(dir);
+    render(dir);
+    if (args.serve) await startServer(dir, args);
+  } else {
+    console.log(HELP);
+    process.exitCode = cmd ? 1 : 0;
+  }
+}
+
+main().catch((e) => {
+  console.error(e.stderr || e.message || e);
+  process.exit(1);
+});

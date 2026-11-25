@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+## 项目
+
+easy-pr-review 从 PR 链接生成审核导览。审核导览是一个 HTML 页面：它按数据流动的顺序列出流程，每条流程可以像断点调试一样单步执行，并显示代码、数据流向、调用栈、变量和数据快照。
+
+## 两条路线
+
+- **路线 1：有 API key。** `.env` 中的 `ANTHROPIC_API_KEY` 有值。`review` 命令调用 Claude API 生成 `flows.json`。
+- **路线 2：没有 API key。** `.env` 中的 `ANTHROPIC_API_KEY=null`。由 Claude Code 生成 `flows.json`。用户输入 `/review-pr <PR链接>`，步骤见 `.claude/commands/review-pr.md`。用户直接给出 PR 链接、要求生成审核导览时，也按这个文件中的步骤做。
+
+## 命令
+
+```bash
+npm install
+npm test                                   # 单元测试
+node bin/cli.js review <PR链接>             # 一键：prepare、analyze、render
+node bin/cli.js prepare <PR链接>            # 写出上下文包 .review/<owner>-<repo>-<n>/
+node bin/cli.js analyze <dir>              # 调用 Claude API，写出 flows.json
+node bin/cli.js render <dir>               # 覆盖检查，写出 review.html
+node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发到 GitHub
+```
+
+## 代码结构
+
+- `src/github.js`：通过 `gh` 读 PR、文件内容和评论，发评论，设置状态检查。
+- `src/diff.js`：解析 patch，得到新增行、可以评论的行和新增块。
+- `src/classify.js`：按规则给文件分级（auto、test、skim、entry、detail）。
+- `src/prepare.js`：写出上下文包：`pr.json`、`src/`、`context.md`、`instructions.md`、`schema.json`。
+- `src/analyze.js`：路线 1 的 Claude API 调用。
+- `src/schema.js`：`flows.json` 的格式。
+- `src/build.js`：用 anchor 校正行号，做覆盖检查，组装页面数据。
+- `src/server.js`：`serve` 命令的本地服务。
+- `template/review.html`：审核页模板。数据由 `build.js` 注入。
+- `prompts/`：写作要求，中文和英文各一份。
+
+## 约定
+
+- 文档、注释、提示文字和生成的内容都用中文，按 ASD-STE100 的规则写：一句话只说一件事，用主动语态，术语固定。
+- 方法注释只写一行。只注释代码中看不出来的部分。
+- 改了 `schema.js` 时，同时改两份 `prompts/` 和 `.claude/commands/review-pr.md`。

@@ -1,0 +1,143 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+/** 每一步在当前行前后显示这么多行代码。 */
+const WINDOW = 8;
+
+/** 只有空行、import、括号或注释的行。新增块全是这种行时，不算漏掉。 */
+const TRIVIAL = /^\s*($|(import|package|from\s+\S+\s+import)\b|[{}()[\];,]+\s*$|(\/\/|#|\/\*|\*))/;
+
+/** 用 anchor 校正行号。AI 给的行号偏了时，在附近找 anchor 所在的行。 */
+export function fixStep(step, lines) {
+  const anchor = step.anchor.trim();
+  const span = Math.max(0, step.end - step.start);
+  const at = (n) => n >= 1 && n <= lines.length && lines[n - 1].includes(anchor);
+  if (!anchor || at(step.start)) return { ...step, end: Math.min(step.start + span, lines.length) };
+
+  // 从 start 向两边找最近的 anchor
+  for (let d = 1; d < lines.length; d++) {
+    for (const n of [step.start - d, step.start + d]) {
+      if (at(n)) return { ...step, start: n, end: Math.min(n + span, lines.length), moved: n - step.start };
+    }
+  }
+  return { ...step, missing: true };
+}
+
+/** 把新增块按空行分段。新文件整个是一个新增块，不分段的话覆盖检查没有意义。 */
+function paragraphs(block, lines) {
+  const out = [];
+  let cur = null;
+  for (let n = block.start; n <= block.end; n++) {
+    // 空行结束当前段
+    if (!(lines[n - 1] || '').trim()) {
+      cur = null;
+      continue;
+    }
+    if (!cur) out.push((cur = { start: n, end: n }));
+    cur.end = n;
+  }
+  return out;
+}
+
+/** 覆盖检查：detail 和 entry 文件中，不在任何一步行范围内的新增段。 */
+export function coverage(files, flows, sources) {
+  const ranges = {};
+  for (const f of flows) {
+    for (const s of f.steps) (ranges[s.file] ||= []).push([s.start, s.end]);
+  }
+  const uncovered = [];
+  for (const file of files) {
+    if (!['detail', 'entry'].includes(file.tier) || file.status === 'removed') continue;
+    const lines = sources[file.path] || [];
+    for (const b of file.blocks.flatMap((x) => paragraphs(x, lines))) {
+      const hit = (ranges[file.path] || []).some(([a, z]) => a <= b.end && z >= b.start);
+      const trivial = lines.slice(b.start - 1, b.end).every((t) => TRIVIAL.test(t));
+      if (!hit && !trivial) uncovered.push({ path: file.path, start: b.start, end: b.end });
+    }
+  }
+  return uncovered;
+}
+
+/** 读取上下文包和 flows.json，算出审核页要用的全部数据。 */
+export function buildPage(dir, flowsDoc) {
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
+  const sources = {};
+  for (const f of meta.files) {
+    const p = path.join(dir, 'src', f.path);
+    if (fs.existsSync(p)) sources[f.path] = fs.readFileSync(p, 'utf8').split('\n');
+  }
+  const byPath = Object.fromEntries(meta.files.map((f) => [f.path, f]));
+
+  const problems = [];
+  const flows = flowsDoc.flows.map((flow) => ({
+    ...flow,
+    steps: flow.steps.map((step, i) => {
+      const lines = sources[step.file];
+      if (!lines) {
+        problems.push(`${flow.id} 第 ${i + 1} 步：PR 中没有文件 ${step.file}`);
+        return { ...step, missing: true };
+      }
+      const fixed = fixStep(step, lines);
+      if (fixed.missing) problems.push(`${flow.id} 第 ${i + 1} 步：${step.file} 中找不到 anchor「${step.anchor}」`);
+      return fixed;
+    }).filter((s) => !s.missing),
+  }));
+
+  // 只带上每一步前后的代码行，审核页不需要整个文件
+  const files = {};
+  for (const flow of flows) {
+    for (const s of flow.steps) {
+      const info = byPath[s.file];
+      const lines = sources[s.file];
+      const added = new Set(info.added);
+      const commentable = new Set(info.commentable);
+      const out = (files[s.file] ||= {
+        isNew: info.status === 'added', additions: info.additions, deletions: info.deletions, lines: {},
+      });
+      for (let n = Math.max(1, s.start - WINDOW); n <= Math.min(lines.length, s.end + WINDOW); n++) {
+        out.lines[n] = [added.has(n) && !out.isNew ? '+' : ' ', lines[n - 1], commentable.has(n) ? 1 : 0];
+      }
+    }
+  }
+
+  const uncovered = coverage(meta.files, flows, sources).map((b) => ({
+    ...b,
+    lines: sources[b.path].slice(b.start - 1, b.end).map((t, i) => [b.start + i, t]),
+  }));
+
+  const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')
+    .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
+
+  return {
+    page: {
+      lang: meta.lang,
+      pr: {
+        owner: meta.owner, repo: meta.repo, number: meta.number, url: meta.url, state: meta.state,
+        title: meta.title, author: meta.author, headRef: meta.headRef, baseRef: meta.baseRef,
+        headSha: meta.headSha, fileCount: meta.files.length,
+      },
+      terms: flowsDoc.terms,
+      actors: flowsDoc.actors,
+      map: flowsDoc.map,
+      flows,
+      skim: flowsDoc.skim,
+      tests: list('test'),
+      auto: list('auto'),
+      removed: meta.files.filter((f) => f.status === 'removed').map((f) => ({ path: f.path, deletions: f.deletions })),
+      uncovered,
+      files,
+    },
+    problems,
+  };
+}
+
+/** 把数据放进模板，返回完整的 HTML。 */
+export function renderHtml(page, mode = {}) {
+  const template = fs.readFileSync(path.join(ROOT, 'template', 'review.html'), 'utf8');
+  const data = JSON.stringify({ ...page, mode }).replace(/</g, '\\u003c');
+  // 用函数替换，避免数据中的 $& 之类被当成替换模式
+  return template.replace('/*__DATA__*/null', () => data);
+}
