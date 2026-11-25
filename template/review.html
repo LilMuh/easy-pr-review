@@ -56,9 +56,9 @@ aside{flex:1 1 240px;min-width:0}
 .outer p{margin:0;max-width:80ch}
 .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;font-size:12.5px}
 .chain b{font-weight:500;border-radius:6px;padding:1px 8px;white-space:nowrap;border:1px solid var(--line);background:var(--subtle)}
-.chain b.external{border-color:transparent;background:var(--purple-soft);color:var(--purple)}
-.chain b.db{border-color:transparent;background:var(--green-soft);color:var(--green-fg)}
-.chain b.message{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
+.chain b.k-external{border-color:transparent;background:var(--purple-soft);color:var(--purple)}
+.chain b.k-db{border-color:transparent;background:var(--green-soft);color:var(--green-fg)}
+.chain b.k-message{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
 .chain i{font-style:normal;color:var(--faint)}
 .files{display:flex;flex-wrap:wrap;gap:6px}
 .files span{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:1px 6px}
@@ -460,7 +460,7 @@ function itemHtml(it) {
     const n = commentCount(f);
     if (n) count += `<span class="ccount"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>${T.comments(n)}</span>`;
     outer = `<p>${esc(f.what)}</p>
-      <div class="chain">${f.chain.map((c, k) => `${k ? '<i aria-hidden="true">→</i>' : ''}<b class="${esc(c.kind)}">${esc(c.text)}</b>`).join('')}</div>
+      <div class="chain">${f.chain.map((c, k) => `${k ? '<i aria-hidden="true">→</i>' : ''}<b class="k-${esc(c.kind)}">${esc(c.text)}</b>`).join('')}</div>
       <div class="files">${f.files.map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
     more = open ? T.collapse : T.debug(f.steps.length);
     if (open) inner = debuggerHtml(f);
