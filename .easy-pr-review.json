@@ -1,0 +1,21 @@
+{
+  "tiers": {
+    "auto": [
+      { "path": "examples/**" },
+      { "path": "package-lock.json" }
+    ],
+    "test": [
+      { "path": "test/**" }
+    ],
+    "skim": [
+      { "path": "**/*.md" },
+      { "path": "**/*.json" },
+      { "path": ".env.example" },
+      { "path": ".gitignore" }
+    ],
+    "entry": [
+      { "path": "bin/**" }
+    ],
+    "detail": []
+  }
+}

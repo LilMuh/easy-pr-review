@@ -1,0 +1,102 @@
+# easy-pr-review
+
+AI 写代码很快。作者常常不看代码就提交 PR。easy-pr-review 把一个 PR 变成一份审核导览，让作者和审核人一步一步看完改动。
+
+审核导览是一个 HTML 页面：
+
+- 页面按数据流动的顺序列出流程。每条流程从一个入口开始，例如一个请求、一个事件或一个定时任务。
+- 每条流程可以像断点调试一样单步执行。每一步显示当前代码行、数据流向、调用栈、变量和数据快照。变化的值用黄色标出，新增的行用绿色标出。
+- 本例不走的分支、这次新增的调用和审查注意事项都有标记。
+- 模型、DTO、配置等文件放在“略看”中，一个文件只有一句说明。
+- 覆盖检查确认每个新增块都在某一步中。漏掉的块会列在页面上。
+- 鼠标移到代码行上，点行首的 + 可以添加评论，也可以写建议修改，用法和 GitHub 相同。
+- 每一项看完后勾「已看」。全部看完后，可以让 PR 上的状态检查通过。
+
+示例：[`examples/`](examples/) 中是这个仓库的 PR #1 的审核导览。用浏览器打开其中的 `review.html` 即可。
+
+## 安装
+
+需要 Node.js 20.12 或更高版本，以及已经登录的 [GitHub CLI](https://cli.github.com/)（`gh auth login`）。`gh` 的账户必须能访问要审核的仓库。
+
+```bash
+git clone https://github.com/LilMuh/easy-pr-review.git
+cd easy-pr-review
+npm install
+cp .env.example .env
+```
+
+## 两条路线
+
+生成流程这一步需要 AI。你可以选择下面任意一条路线。
+
+### 路线 1：有 Claude API key
+
+1. 在 `.env` 中填入 key：`ANTHROPIC_API_KEY=sk-ant-...`。Claude Code 的订阅登录不是 API key，要用 Claude Console 中创建的 key。
+2. 运行：
+
+   ```bash
+   node bin/cli.js review https://github.com/<owner>/<repo>/pull/<n> --serve
+   ```
+
+工具依次拉取 PR、调用 Claude 生成流程、生成审核页，然后在本地打开审核页。默认模型是 `claude-opus-5`，可以用 `EASY_PR_REVIEW_MODEL` 修改。
+
+### 路线 2：没有 API key，用 Claude Code
+
+1. 在 `.env` 中保留 `ANTHROPIC_API_KEY=null`。
+2. 在这个仓库的目录中打开 Claude Code。
+3. 输入：
+
+   ```
+   /review-pr https://github.com/<owner>/<repo>/pull/<n>
+   ```
+
+Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运行 `render`。步骤见 [`.claude/commands/review-pr.md`](.claude/commands/review-pr.md)。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `review <PR链接> [--serve] [--status] [--lang en]` | 一键完成全部步骤。没有 API key 时，在 prepare 之后停下来 |
+| `prepare <PR链接> [--lang en] [--rules 文件]` | 拉取 PR，给文件分级，写出上下文包 `.review/<owner>-<repo>-<n>/` |
+| `analyze <dir>` | 调用 Claude API，写出 `<dir>/flows.json` |
+| `render <dir> [--flows 文件] [--out 文件]` | 校正行号，做覆盖检查，写出 `<dir>/review.html` |
+| `serve <dir> [--port 4173] [--status]` | 在本地打开审核页 |
+
+## 评论和状态检查
+
+- 直接打开 `review.html` 时，评论和勾选只保存在这个浏览器中。
+- 用 `serve` 打开时，评论会发到 PR 对应的代码行上。PR 上已有的行评论也会显示在审核页中。
+- 加 `--status` 时，工具先把状态检查 `easy-pr-review` 设为没有通过。全部看完后，页面把它设为通过。要让这个检查拦住合并，在 GitHub 的分支保护规则中把 `easy-pr-review` 设为必须通过的检查。
+- 勾选进度按 head commit 保存。作者推了新 commit 后，进度从头开始。
+
+## 分级规则
+
+工具按规则把每个文件分到一个级别：
+
+| 级别 | 含义 | 页面上怎么显示 |
+|---|---|---|
+| `detail` | 要细看的业务代码 | 流程中的步骤和分支 |
+| `entry` | 只注册入口的代码 | 流程的入口步骤 |
+| `skim` | 模型、DTO、查询、接口、配置、文档 | 略看：名字、标签和一句话 |
+| `test` | 测试 | 测试和自动核对 |
+| `auto` | 生成的文件、基线文件、删除的文件 | 测试和自动核对 |
+
+工具自带一套默认规则，见 `src/classify.js`。被审仓库的根目录有 `.easy-pr-review.json` 时，工具使用这个文件中的规则。格式：
+
+```json
+{
+  "tiers": {
+    "auto": [{ "path": "examples/**" }],
+    "skim": [{ "path": "**/dto/**" }, { "contains": "^@Entity" }],
+    "entry": [{ "path": "**/controllers/**" }]
+  }
+}
+```
+
+`path` 是 glob，`contains` 是对文件内容的正则。工具按 auto、test、skim、entry、detail 的顺序匹配。都不匹配的文件归到 `detail`。
+
+## 限制
+
+- 工具只读 head 上的文件。大文件只把改动块前后 40 行交给 AI。
+- AI 写的行号可能有偏差。render 用 anchor 校正行号；找不到 anchor 的步骤会被去掉，并在输出中列出。
+- 页面中的变量和数据是 AI 编的示例值，不是真实数据。

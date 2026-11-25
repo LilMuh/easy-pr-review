@@ -1,0 +1,20 @@
+{
+  "name": "easy-pr-review",
+  "version": "0.1.0",
+  "description": "从 PR 链接生成可以单步调试的审核页：按数据流动的顺序看改动，看完才能合并。",
+  "type": "module",
+  "bin": {
+    "easy-pr-review": "bin/cli.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
