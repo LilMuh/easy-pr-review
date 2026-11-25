@@ -15,6 +15,9 @@ export const DEFAULT_RULES = {
     { path: '**/*.test.*' },
     { path: '**/*.spec.*' },
     { path: '**/__tests__/**' },
+    { path: '**/test_*.py' },
+    { path: '**/*_test.py' },
+    { path: '**/*_test.go' },
     { path: 'test/**' },
     { path: 'tests/**' },
   ],
@@ -35,6 +38,13 @@ export const DEFAULT_RULES = {
   ],
   detail: [],
 };
+
+/** 把仓库的规则文件和默认规则合并。同一级别的规则同时生效；规则文件写了 "extends": false 时只用规则文件。 */
+export function mergeRules(config) {
+  if (!config) return DEFAULT_RULES;
+  if (config.extends === false) return config.tiers;
+  return Object.fromEntries(TIERS.map((tier) => [tier, [...(config.tiers[tier] || []), ...DEFAULT_RULES[tier]]]));
+}
 
 /** 把 glob 转成正则。** 匹配任意层目录，* 匹配一层中的任意字符。 */
 export function globToRegex(glob) {

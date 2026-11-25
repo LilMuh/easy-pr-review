@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parsePrUrl, fetchPr, fetchContent } from './github.js';
 import { parsePatch } from './diff.js';
-import { classify, DEFAULT_RULES } from './classify.js';
+import { classify, mergeRules } from './classify.js';
 import { FLOWS_SCHEMA } from './schema.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -46,9 +46,9 @@ export async function prepare(url, { lang = 'zh', rulesPath, outRoot = '.review'
 
 async function loadRules(ref, sha, rulesPath) {
   // 命令行给的规则文件优先，其次是被审仓库根目录的 .easy-pr-review.json
-  if (rulesPath) return JSON.parse(fs.readFileSync(rulesPath, 'utf8')).tiers;
+  if (rulesPath) return mergeRules(JSON.parse(fs.readFileSync(rulesPath, 'utf8')));
   const text = await fetchContent(ref, sha, '.easy-pr-review.json');
-  return text ? JSON.parse(text).tiers : DEFAULT_RULES;
+  return mergeRules(text ? JSON.parse(text) : null);
 }
 
 /** 写作要求。API 路线把它作为 system prompt；Claude Code 路线读这个文件。 */

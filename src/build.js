@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,8 @@ const WINDOW = 8;
 
 /** 只有空行、import、括号或注释的行。新增块全是这种行时，不算漏掉。 */
 const TRIVIAL = /^\s*($|(import|package|from\s+\S+\s+import)\b|[{}()[\];,]+\s*$|(\/\/|#|\/\*|\*))/;
+
+const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
 
 /** 用 anchor 校正行号。AI 给的行号偏了时，在附近找 anchor 所在的行。 */
 export function fixStep(step, lines) {
@@ -82,9 +85,10 @@ export function buildPage(dir, flowsDoc) {
       }
       const fixed = fixStep(step, lines);
       if (fixed.missing) problems.push(`${flow.id} 第 ${i + 1} 步：${step.file} 中找不到 anchor「${step.anchor}」`);
-      return fixed;
+      // 指纹只取决于文件名和这几行代码。作者推了新 commit 后，页面用它判断哪一步的代码变了。
+      return { ...fixed, fp: hash(`${step.file}\n${lines.slice(fixed.start - 1, fixed.end).join('\n')}`) };
     }).filter((s) => !s.missing),
-  }));
+  })).map((flow) => ({ ...flow, fp: hash(flow.steps.map((s) => s.fp).join(',')) }));
 
   // 只带上每一步前后的代码行，审核页不需要整个文件
   const files = {};
@@ -108,6 +112,14 @@ export function buildPage(dir, flowsDoc) {
     lines: sources[b.path].slice(b.start - 1, b.end).map((t, i) => [b.start + i, t]),
   }));
 
+  // 略看、测试和没覆盖的段没有步骤，用对应文件的 patch 算指纹
+  const patches = (pred) => hash(meta.files.filter(pred).map((f) => `${f.path}\n${f.patch}`).join('\n'));
+  const itemFps = {
+    _skim: patches((f) => f.tier === 'skim'),
+    _checks: patches((f) => ['test', 'auto'].includes(f.tier)),
+    _uncovered: hash(JSON.stringify(uncovered)),
+  };
+
   const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')
     .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
 
@@ -129,6 +141,7 @@ export function buildPage(dir, flowsDoc) {
       removed: meta.files.filter((f) => f.status === 'removed').map((f) => ({ path: f.path, deletions: f.deletions })),
       uncovered,
       files,
+      itemFps,
     },
     problems,
   };

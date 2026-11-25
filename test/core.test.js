@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parsePatch } from '../src/diff.js';
-import { classify, globToRegex } from '../src/classify.js';
+import http from 'node:http';
+import { classify, globToRegex, mergeRules } from '../src/classify.js';
 import { fixStep, coverage, buildPage, renderHtml } from '../src/build.js';
 import { parsePrUrl } from '../src/github.js';
+import { serve } from '../src/server.js';
 
 const PATCH = `@@ -1,3 +1,5 @@
  a
@@ -40,6 +42,24 @@ test('classify 按顺序匹配，删除的文件归到 auto', () => {
   assert.equal(classify({ path: 'src/Service.java', status: 'added' }, 'public interface Service {}'), 'skim');
   assert.equal(classify({ path: 'src/ServiceImpl.java', status: 'added' }, 'public class ServiceImpl {}'), 'detail');
   assert.equal(classify({ path: 'src/ServiceImpl.java', status: 'removed' }, null), 'auto');
+});
+
+test('classify 识别 Python 和 Go 的测试文件', () => {
+  for (const p of ['app/test_order.py', 'app/order_test.py', 'pkg/order_test.go']) {
+    assert.equal(classify({ path: p, status: 'added' }, ''), 'test', p);
+  }
+});
+
+test('mergeRules 让仓库规则和默认规则同时生效', () => {
+  const rules = mergeRules({ tiers: { skim: [{ path: 'schemas/**' }] } });
+  assert.equal(classify({ path: 'schemas/order.py', status: 'added' }, '', rules), 'skim');
+  // 仓库没写 test 规则，默认的 test 规则仍然生效
+  assert.equal(classify({ path: 'src/OrderTest.java', status: 'added' }, '', rules), 'test');
+});
+
+test('mergeRules 在 extends 为 false 时只用仓库规则', () => {
+  const rules = mergeRules({ extends: false, tiers: { skim: [{ path: 'schemas/**' }] } });
+  assert.equal(classify({ path: 'src/OrderTest.java', status: 'added' }, '', rules), 'detail');
 });
 
 test('parsePrUrl 拆出 owner、repo 和编号', () => {
@@ -86,4 +106,58 @@ test('buildPage 和 renderHtml 生成审核页', () => {
   const html = renderHtml(page);
   assert.ok(html.includes('return \\"$&\\"'));
   assert.ok(!html.includes('/*__DATA__*/'));
+});
+
+function fixture(code) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-'));
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'src', 'a.py'), code);
+  fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({
+    lang: 'zh', owner: 'o', repo: 'r', number: 1, url: 'https://github.com/o/r/pull/1', state: 'open',
+    title: 't', author: 'u', headRef: 'h', baseRef: 'main', headSha: 'abc1234',
+    files: [{ path: 'a.py', status: 'added', additions: 2, deletions: 0, tier: 'detail', patch: '', added: [1, 2], commentable: [1, 2], blocks: [{ start: 1, end: 2 }] }],
+  }));
+  const step = { file: 'a.py', start: 1, end: 2, anchor: 'def f():', title: 's', text: 't', kind: 'normal', stack: [], vars: [], move: { from: '', to: '', payload: '' }, data: [] };
+  return buildPage(dir, { terms: [], actors: [], map: [], skim: [], flows: [{ id: 'f', title: 'F', trigger: 'x', what: 'w', chain: [], files: [], steps: [step] }] }).page;
+}
+
+test('指纹只在代码变了时变化', () => {
+  const a = fixture('def f():\n    return 1\n');
+  const b = fixture('def f():\n    return 1\n');
+  const c = fixture('def f():\n    return 2\n');
+  assert.equal(a.flows[0].steps[0].fp, b.flows[0].steps[0].fp);
+  assert.notEqual(a.flows[0].steps[0].fp, c.flows[0].steps[0].fp);
+  assert.notEqual(a.flows[0].fp, c.flows[0].fp);
+  assert.ok(a.itemFps._skim && a.itemFps._checks);
+});
+
+function request(port, { host, token, path: p = '/' }) {
+  return new Promise((resolve, reject) => {
+    const headers = { Host: host };
+    if (token !== undefined) headers['X-EPR-Token'] = token;
+    const req = http.request({ host: '127.0.0.1', port, path: p, method: 'POST', headers }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('serve 拒绝别的 Host 和没有 token 的请求', async () => {
+  const page = fixture('def f():\n    return 1\n');
+  const port = 40000 + Math.floor(Math.random() * 10000);
+  const { server } = await serve(page, { port });
+  try {
+    const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    const token = /"token":"([0-9a-f]{32})"/.exec(html)[1];
+    assert.equal((await request(port, { host: `evil.com:${port}`, token, path: '/api/status' })).status, 403);
+    assert.equal((await request(port, { host: `127.0.0.1:${port}`, path: '/api/status' })).status, 403);
+    assert.equal((await request(port, { host: `127.0.0.1:${port}`, token: 'wrong', path: '/api/status' })).status, 403);
+    // token 和 Host 都对，但没有开启 status，所以返回 404
+    assert.equal((await request(port, { host: `localhost:${port}`, token, path: '/api/status' })).status, 404);
+  } finally {
+    server.close();
+  }
 });

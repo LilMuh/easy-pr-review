@@ -64,7 +64,7 @@ function render(dir, { flows, out } = {}) {
 
 async function startServer(dir, args) {
   const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
-  const url = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
+  const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
   console.log(`审核页：${url}`);
   console.log(args.status ? '状态检查已经设为没有通过。全部看完后，页面把它设为通过。' : '按 Ctrl+C 停止。');
 }
