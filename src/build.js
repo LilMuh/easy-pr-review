@@ -26,7 +26,23 @@ export function fixStep(step, lines) {
   return { ...step, missing: true };
 }
 
-/** 覆盖检查：detail 和 entry 文件中，不在任何一步行范围内的新增块。 */
+/** 把新增块按空行分段。新文件整个是一个新增块，不分段的话覆盖检查没有意义。 */
+function paragraphs(block, lines) {
+  const out = [];
+  let cur = null;
+  for (let n = block.start; n <= block.end; n++) {
+    // 空行结束当前段
+    if (!(lines[n - 1] || '').trim()) {
+      cur = null;
+      continue;
+    }
+    if (!cur) out.push((cur = { start: n, end: n }));
+    cur.end = n;
+  }
+  return out;
+}
+
+/** 覆盖检查：detail 和 entry 文件中，不在任何一步行范围内的新增段。 */
 export function coverage(files, flows, sources) {
   const ranges = {};
   for (const f of flows) {
@@ -36,7 +52,7 @@ export function coverage(files, flows, sources) {
   for (const file of files) {
     if (!['detail', 'entry'].includes(file.tier) || file.status === 'removed') continue;
     const lines = sources[file.path] || [];
-    for (const b of file.blocks) {
+    for (const b of file.blocks.flatMap((x) => paragraphs(x, lines))) {
       const hit = (ranges[file.path] || []).some(([a, z]) => a <= b.end && z >= b.start);
       const trivial = lines.slice(b.start - 1, b.end).every((t) => TRIVIAL.test(t));
       if (!hit && !trivial) uncovered.push({ path: file.path, start: b.start, end: b.end });

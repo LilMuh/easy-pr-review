@@ -9,6 +9,7 @@
     ],
     "skim": [
       { "path": "**/*.md" },
+      { "path": "src/schema.js" },
       { "path": "**/*.json" },
       { "path": ".env.example" },
       { "path": ".gitignore" }

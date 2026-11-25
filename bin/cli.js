@@ -54,7 +54,7 @@ function render(dir, { flows, out } = {}) {
   console.log(`${page.flows.length} 条流程，${steps} 步。`);
   for (const p of problems) console.log(`问题：${p}`);
   if (page.uncovered.length) {
-    console.log(`覆盖检查：${page.uncovered.length} 个新增块没有归到任何一步：`);
+    console.log(`覆盖检查：${page.uncovered.length} 段新增代码没有归到任何一步：`);
     for (const b of page.uncovered) console.log(`  ${b.path}:${b.start}-${b.end}`);
   } else {
     console.log('覆盖检查：通过。');

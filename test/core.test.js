@@ -61,6 +61,13 @@ test('coverage 只列出不在任何一步中、也不只是 import 的新增块
   assert.deepEqual(coverage(files, flows, sources), [{ path: 'a.py', start: 6, end: 6 }]);
 });
 
+test('coverage 把新增块按空行分段', () => {
+  const files = [{ path: 'b.py', tier: 'detail', status: 'added', blocks: [{ start: 1, end: 5 }] }];
+  const sources = { 'b.py': ['def a():', '    pass', '', 'def b():', '    pass'] };
+  const flows = [{ steps: [{ file: 'b.py', start: 1, end: 1 }] }];
+  assert.deepEqual(coverage(files, flows, sources), [{ path: 'b.py', start: 4, end: 5 }]);
+});
+
 test('buildPage 和 renderHtml 生成审核页', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-'));
   fs.mkdirSync(path.join(dir, 'src'));

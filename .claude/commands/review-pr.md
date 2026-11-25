@@ -14,7 +14,7 @@ argument-hint: <PR 链接>
 5. 按 schema 写出 `<dir>/flows.json`。行号用 head 上的行号，也就是 context.md 和 `<dir>/src/` 中的行号。
 6. 运行 `node bin/cli.js render <dir>`。
    - 输出中有“问题”时，按提示修改 flows.json 中的 file 或 anchor。
-   - 覆盖检查列出没有归类的新增块时，把这些块加进合适的步骤，或者新增一步。
+   - 覆盖检查列出没有归类的新增段时，把这些段加进合适的步骤，或者新增一步。
    - 改完后再运行 render，直到没有问题，覆盖检查通过。
 7. 告诉用户两件事：
    - 审核页的路径 `<dir>/review.html`。
