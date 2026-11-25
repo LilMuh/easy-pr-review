@@ -25,12 +25,12 @@ node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发�
 
 - `src/github.js`：通过 `gh` 读 PR、文件内容和评论，发评论，设置状态检查。
 - `src/diff.js`：解析 patch，得到新增行、可以评论的行和新增块。
-- `src/classify.js`：按规则给文件分级（auto、test、skim、entry、detail）。
+- `src/classify.js`：按规则给文件分级（auto、test、skim、entry、detail）。仓库的规则和默认规则合并。
 - `src/prepare.js`：写出上下文包：`pr.json`、`src/`、`context.md`、`instructions.md`、`schema.json`。
 - `src/analyze.js`：路线 1 的 Claude API 调用。
 - `src/schema.js`：`flows.json` 的格式。
-- `src/build.js`：用 anchor 校正行号，做覆盖检查，组装页面数据。
-- `src/server.js`：`serve` 命令的本地服务。
+- `src/build.js`：用 anchor 校正行号，算每一步的指纹，做覆盖检查，组装页面数据。
+- `src/server.js`：`serve` 命令的本地服务。检查 Host 和每次启动随机生成的 token。
 - `template/review.html`：审核页模板。数据由 `build.js` 注入。
 - `prompts/`：写作要求，中文和英文各一份。
 

@@ -56,9 +56,9 @@ aside{flex:1 1 240px;min-width:0}
 .outer p{margin:0;max-width:80ch}
 .chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;font-size:12.5px}
 .chain b{font-weight:500;border-radius:6px;padding:1px 8px;white-space:nowrap;border:1px solid var(--line);background:var(--subtle)}
-.chain b.external{border-color:transparent;background:var(--purple-soft);color:var(--purple)}
-.chain b.db{border-color:transparent;background:var(--green-soft);color:var(--green-fg)}
-.chain b.message{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
+.chain b.k-external{border-color:transparent;background:var(--purple-soft);color:var(--purple)}
+.chain b.k-db{border-color:transparent;background:var(--green-soft);color:var(--green-fg)}
+.chain b.k-message{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
 .chain i{font-style:normal;color:var(--faint)}
 .files{display:flex;flex-wrap:wrap;gap:6px}
 .files span{font-family:var(--mono);font-size:11.5px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:1px 6px}
@@ -86,6 +86,7 @@ aside{flex:1 1 240px;min-width:0}
 .kind{font-size:12px;font-weight:500;border-radius:2em;padding:0 8px;border:1px solid}
 .kind.new{background:var(--green-soft);color:var(--green-fg);border-color:var(--green-line)}
 .kind.branch{background:#fff;color:var(--muted);border:1px dashed var(--faint)}
+.kind.changed{background:#FFF1E5;color:#BC4C00;border-color:#FFB77C}
 .kind.note{background:var(--hl);color:var(--hl-fg);border-color:var(--hl-line)}
 .where{font-family:var(--mono);font-size:12px;color:var(--muted);font-weight:400}
 .dbg-main{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
@@ -171,6 +172,7 @@ aside{flex:1 1 240px;min-width:0}
 .chips button.seen{color:var(--fg)}
 .chips button.branch{border-style:dashed}
 .chips button.note{border-color:var(--hl-line)}
+.chips button .dot-changed{width:6px;height:6px;border-radius:3px;background:#BC4C00}
 .chips button.cur{background:var(--hl);border-color:var(--hl-line);color:var(--fg);font-weight:600}
 .gate{padding:16px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center}
 .gate .dot{width:32px;height:32px;border-radius:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
@@ -199,7 +201,8 @@ const T = ZH ? {
   how: ['这一页按<b>数据流动的顺序</b>排列 PR 的改动。', '每一项先显示外层：谁触发，走哪个入口，读写什么。',
     '点「单步调试」打开调试器。点「下一步」或按 → 键，执行一步。最后一步的按钮是「完成」。',
     '左边显示当前行。右边显示数据流向、调用栈、变量和数据。黄色表示这一步变化的值，绿色表示这一步新增的行。',
-    '鼠标移到代码行上，点行首的 + 添加评论。点「建议修改」，可以写修改后的代码。'],
+    '鼠标移到代码行上，点行首的 + 添加评论。点「建议修改」，可以写修改后的代码。',
+    '作者推了新 commit 后，代码变了的步骤标为「代码变了」，所在的项要重新勾「已看」。没变的步骤保留进度。'],
   terms: '术语', who: '谁触发', entry: '入口', external: '外部服务', data: '数据',
   viewed: '已看', debug: (n) => `单步调试（${n} 步）`, collapse: '收起调试器', list: '看文件列表', hide: '收起',
   prev: '◀ 上一步', next: '下一步 ▶', finish: '✓ 完成', restart: '⟲ 重来', lastHint: '这是最后一步。点「完成」，这一项标为已看。',
@@ -218,12 +221,14 @@ const T = ZH ? {
   gateOkText: (s) => s ? '状态检查“easy-pr-review”已经通过。' : '全部看完了。', gateBadText: (n) => `还有 ${n} 项没有看。`,
   statusOn: '状态检查：开启', local: '评论只保存在这个浏览器中。用 serve 打开时，评论会发到 GitHub。', synced: '已连接 GitHub。评论会发到 PR。',
   postFail: '评论没有发出去：',
+  changed: '代码变了', changedSteps: (n) => `${n} 步代码变了`,
 } : {
   open: 'Open', merged: 'Merged', closed: 'Closed', conversation: 'Conversation', files: 'Files changed', tour: 'Review tour',
   how: ['This page orders the changes of the PR <b>by the way the data moves</b>.', 'Each item first shows who triggers it, the entry point, and what it reads and writes.',
     'Click "Step through" to open the debugger. Click "Next" or press → to run one step. The last step shows "Done".',
     'The left side shows the current line. The right side shows data flow, call stack, variables, and data. Yellow marks values that change in this step. Green marks rows that this step adds.',
-    'Move the pointer over a code line and click + to add a comment. Click "Suggest change" to write new code.'],
+    'Move the pointer over a code line and click + to add a comment. Click "Suggest change" to write new code.',
+    'After the author pushes a new commit, steps with changed code show "Code changed", and their item must be marked as viewed again. Steps without changes keep their progress.'],
   terms: 'Terms', who: 'Trigger', entry: 'Entry', external: 'External', data: 'Data',
   viewed: 'Viewed', debug: (n) => `Step through (${n} steps)`, collapse: 'Close debugger', list: 'Show files', hide: 'Hide',
   prev: '◀ Back', next: 'Next ▶', finish: '✓ Done', restart: '⟲ Restart', lastHint: 'This is the last step. Click "Done" to mark this item as viewed.',
@@ -242,13 +247,16 @@ const T = ZH ? {
   gateOkText: (s) => s ? 'The "easy-pr-review" status check passed.' : 'You viewed every item.', gateBadText: (n) => `${n} items left.`,
   statusOn: 'Status check: on', local: 'Comments stay in this browser. Open the page with serve to post them to GitHub.', synced: 'Connected to GitHub. Comments go to the PR.',
   postFail: 'The comment was not posted: ',
+  changed: 'Code changed', changedSteps: (n) => `${n} steps changed`,
 };
 
-const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}@${D.pr.headSha}`;
+const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}`;
 const SERVE = Boolean(D.mode && D.mode.serve);
 const STATUS = Boolean(D.mode && D.mode.status);
+// serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。
+const API_HEADERS = { 'Content-Type': 'application/json', 'X-EPR-Token': (D.mode && D.mode.token) || '' };
 
-// 审查进度按 head commit 保存。作者推了新 commit，进度从头开始。
+// 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 }
@@ -258,8 +266,20 @@ const S = {
   comments: SERVE ? {} : (saved.comments || {}),
   draft: null, statusSent: false, focus: null,
 };
+const FP = { ...D.itemFps };
+D.flows.forEach((f) => { FP[f.id] = f.fp; });
+const isDone = (id) => Boolean(FP[id]) && S.done[id] === FP[id];
+
+// 上次保存时每条流程有哪些步骤。指纹不在其中的步骤，是作者推了新 commit 后代码变了的步骤。
+const CHANGED = new Set();
+for (const f of D.flows) {
+  const known = saved.known && saved.known[f.id];
+  if (known) f.steps.forEach((s) => { if (!known.includes(s.fp)) CHANGED.add(s.fp); });
+}
+
 function save() {
-  const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen };
+  const known = Object.fromEntries(D.flows.map((f) => [f.id, f.steps.map((s) => s.fp)]));
+  const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen, known };
   if (!SERVE) data.comments = S.comments;
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
 }
@@ -396,7 +416,7 @@ function debuggerHtml(f) {
     </table></div>${t.rows.length ? '' : `<div class="pb muted">${T.empty}</div>`}</div>`).join('') : `<div class="pb muted">${T.noData}</div>`;
 
   const seen = S.seen[f.id] || {};
-  const chips = f.steps.map((x, n) => `<li><button type="button" data-act="go" data-flow="${esc(f.id)}" data-n="${n}" class="${[n === i ? 'cur' : '', seen[n] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}"><span class="n">${n + 1}</span>${esc(x.title)}</button></li>`).join('');
+  const chips = f.steps.map((x, n) => `<li><button type="button" data-act="go" data-flow="${esc(f.id)}" data-n="${n}" class="${[n === i ? 'cur' : '', seen[x.fp] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}"><span class="n">${n + 1}</span>${esc(x.title)}${CHANGED.has(x.fp) ? `<span class="dot-changed" title="${T.changed}"></span>` : ''}</button></li>`).join('');
 
   return `<div class="dbg" tabindex="0" data-dbg="${esc(f.id)}">
     <div class="bar">
@@ -408,7 +428,7 @@ function debuggerHtml(f) {
       ${last ? `<span class="hint">${T.lastHint}</span>` : ''}
     </div>
     <div class="now ${s.kind === 'note' ? 'note' : ''}">
-      <div class="ttl"><span>${i + 1}. ${esc(s.title)}</span>${T.kinds[s.kind] ? `<span class="kind ${s.kind}">${T.kinds[s.kind]}</span>` : ''}<span class="where">${esc(where)}</span></div>
+      <div class="ttl"><span>${i + 1}. ${esc(s.title)}</span>${T.kinds[s.kind] ? `<span class="kind ${s.kind}">${T.kinds[s.kind]}</span>` : ''}${CHANGED.has(s.fp) ? `<span class="kind changed">${T.changed}</span>` : ''}<span class="where">${esc(where)}</span></div>
       <p>${esc(s.text)}</p>
     </div>
     <div class="dbg-main">
@@ -429,16 +449,18 @@ function debuggerHtml(f) {
 
 // ---------- 页面 ----------
 function itemHtml(it) {
-  const done = Boolean(S.done[it.id]);
+  const done = isDone(it.id);
   const open = Boolean(S.open[it.id]);
   let trig = '', count = '', outer = '', more = '', inner = '';
   if (it.kind === 'flow') {
     const f = it.flow;
     trig = f.trigger;
+    const changed = f.steps.filter((s) => CHANGED.has(s.fp)).length;
+    if (changed) count += `<span class="kind changed">${T.changedSteps(changed)}</span>`;
     const n = commentCount(f);
-    if (n) count = `<span class="ccount"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>${T.comments(n)}</span>`;
+    if (n) count += `<span class="ccount"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>${T.comments(n)}</span>`;
     outer = `<p>${esc(f.what)}</p>
-      <div class="chain">${f.chain.map((c, k) => `${k ? '<i aria-hidden="true">→</i>' : ''}<b class="${esc(c.kind)}">${esc(c.text)}</b>`).join('')}</div>
+      <div class="chain">${f.chain.map((c, k) => `${k ? '<i aria-hidden="true">→</i>' : ''}<b class="k-${esc(c.kind)}">${esc(c.text)}</b>`).join('')}</div>
       <div class="files">${f.files.map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
     more = open ? T.collapse : T.debug(f.steps.length);
     if (open) inner = debuggerHtml(f);
@@ -469,7 +491,7 @@ function itemHtml(it) {
 
 function render() {
   const p = D.pr;
-  const doneCount = ITEMS.filter((it) => S.done[it.id]).length;
+  const doneCount = ITEMS.filter((it) => isDone(it.id)).length;
   const all = doneCount === ITEMS.length;
   const stateColor = { open: 'var(--green)', merged: 'var(--purple)', closed: 'var(--red)' }[p.state] || 'var(--green)';
   const html = `
@@ -497,7 +519,7 @@ function render() {
       </div>
       <div class="box map">
         <div class="grid head"><span>${T.who}</span><span>${T.entry}</span><span>${T.external}</span><span>${T.data}</span></div>
-        ${D.map.map((r) => `<a class="grid ${S.done[r.flow] ? 'done' : ''}" href="#item-${esc(r.flow)}" data-act="jump" data-id="${esc(r.flow)}"><span>${esc(r.who)}</span><span class="mono" style="font-size:12px;color:var(--accent)">${esc(r.entry)}</span><span>${esc(r.external)}</span><span>${esc(r.data)}</span></a>`).join('')}
+        ${D.map.map((r) => `<a class="grid ${isDone(r.flow) ? 'done' : ''}" href="#item-${esc(r.flow)}" data-act="jump" data-id="${esc(r.flow)}"><span>${esc(r.who)}</span><span class="mono" style="font-size:12px;color:var(--accent)">${esc(r.entry)}</span><span>${esc(r.external)}</span><span>${esc(r.data)}</span></a>`).join('')}
       </div>
       ${ITEMS.map(itemHtml).join('')}
       <section class="box gate" style="border-color:${all ? 'var(--green)' : 'var(--line)'}">
@@ -507,7 +529,7 @@ function render() {
     </main>
     <aside>
       <section><h2>${T.progress}</h2><div class="progress"><i style="width:${Math.round(doneCount / ITEMS.length * 100)}%"></i></div><span>${T.done(doneCount, ITEMS.length - doneCount)}</span>${STATUS ? `<span class="muted">${T.statusOn}</span>` : ''}</section>
-      <section class="toc"><h2>${T.toc}</h2>${ITEMS.map((it) => `<a href="#item-${esc(it.id)}" class="${S.done[it.id] ? 'done' : ''}" data-act="jump" data-id="${esc(it.id)}"><span class="sq"></span><span>${esc(it.title)}</span></a>`).join('')}</section>
+      <section class="toc"><h2>${T.toc}</h2>${ITEMS.map((it) => `<a href="#item-${esc(it.id)}" class="${isDone(it.id) ? 'done' : ''}" data-act="jump" data-id="${esc(it.id)}"><span class="sq"></span><span>${esc(it.title)}</span></a>`).join('')}</section>
       <section><h2>${T.coverage}</h2>${D.uncovered.length ? `<span class="bad">${T.covBad(D.uncovered.length)}</span>` : `<span class="ok">${T.covOk}</span>`}<span>${T.covFiles(p.fileCount)}</span></section>
     </aside>
   </div>`;
@@ -536,14 +558,14 @@ function go(id, n) {
   const f = D.flows.find((x) => x.id === id);
   if (n < 0 || n >= f.steps.length) return;
   S.pos[id] = n;
-  (S.seen[id] ||= {})[n] = true;
+  (S.seen[id] ||= {})[f.steps[n].fp] = true;
   S.focus = id;
   save();
   render();
 }
 
 function setDone(id, on) {
-  S.done[id] = on;
+  S.done[id] = on ? FP[id] : null;
   if (on) S.open[id] = false;
   save();
   render();
@@ -556,7 +578,7 @@ async function submitDraft() {
   const file = d.key.slice(0, i), line = Number(d.key.slice(i + 1));
   let comment;
   if (SERVE) {
-    const res = await fetch('/api/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: file, line, body }) });
+    const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, body }) });
     const data = await res.json();
     if (!res.ok) {
       d.error = T.postFail + data.error;
@@ -576,7 +598,7 @@ async function submitDraft() {
 async function loadComments() {
   if (!SERVE) return;
   try {
-    const list = await (await fetch('/api/comments')).json();
+    const list = await (await fetch('/api/comments', { headers: API_HEADERS })).json();
     for (const c of list) {
       if (c.side !== 'RIGHT' || !c.line) continue;
       (S.comments[`${c.path}:${c.line}`] ||= []).push({ id: c.id, author: c.author, body: c.body, when: new Date(c.createdAt).toLocaleString(), url: c.url });
@@ -588,7 +610,7 @@ async function loadComments() {
 async function sendStatus() {
   S.statusSent = true;
   try {
-    await fetch('/api/status', { method: 'POST' });
+    await fetch('/api/status', { method: 'POST', headers: API_HEADERS });
   } catch {
     S.statusSent = false;
   }
@@ -606,7 +628,7 @@ document.addEventListener('click', (e) => {
     render();
   } else if (act === 'jump') {
     const id = el.dataset.id;
-    S.done[id] = false;
+    S.done[id] = null;
     S.open[id] = true;
     save();
     render();

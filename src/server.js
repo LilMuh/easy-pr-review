@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import { fetchReviewComments, postReviewComment, setStatus } from './github.js';
 import { renderHtml } from './build.js';
@@ -26,7 +27,11 @@ function send(res, code, data) {
 /** 在本地打开审核页。评论直接发到 GitHub；开启 status 时，全部看完后状态检查才通过。 */
 export async function serve(page, { port = 4173, status = false } = {}) {
   const pr = page.pr;
-  const html = renderHtml(page, { serve: true, status });
+  // token 每次启动随机生成，只写进 serve 返回的页面。别的网站读不到这个页面，所以拿不到 token。
+  const token = crypto.randomBytes(16).toString('hex');
+  const html = renderHtml(page, { serve: true, status, token });
+  // 只接受这两个 Host。这样，把自己的域名解析到 127.0.0.1 的网站（DNS 重绑定）也会被拒绝。
+  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
   // 开启状态检查时，先把检查设为没有通过
   if (status) {
@@ -35,6 +40,12 @@ export async function serve(page, { port = 4173, status = false } = {}) {
 
   const server = http.createServer(async (req, res) => {
     try {
+      if (!hosts.has(req.headers.host)) {
+        return send(res, 403, { error: 'host not allowed' });
+      }
+      if (req.url.startsWith('/api/') && req.headers['x-epr-token'] !== token) {
+        return send(res, 403, { error: 'bad token' });
+      }
       if (req.method === 'GET' && req.url === '/') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(html);
@@ -58,5 +69,5 @@ export async function serve(page, { port = 4173, status = false } = {}) {
   });
 
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return `http://127.0.0.1:${port}/`;
+  return { url: `http://127.0.0.1:${port}/`, server };
 }
