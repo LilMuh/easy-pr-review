@@ -62,6 +62,11 @@ test('mergeRules 在 extends 为 false 时只用仓库规则', () => {
   assert.equal(classify({ path: 'src/OrderTest.java', status: 'added' }, '', rules), 'detail');
 });
 
+test('mergeRules 允许规则文件不写 tiers', () => {
+  assert.equal(classify({ path: 'src/OrderTest.java', status: 'added' }, '', mergeRules({})), 'test');
+  assert.equal(classify({ path: 'src/OrderTest.java', status: 'added' }, '', mergeRules({ extends: false })), 'detail');
+});
+
 test('parsePrUrl 拆出 owner、repo 和编号', () => {
   assert.deepEqual(parsePrUrl('https://github.com/LilMuh/easy-pr-review/pull/1/files'), { owner: 'LilMuh', repo: 'easy-pr-review', number: 1 });
   assert.throws(() => parsePrUrl('https://github.com/LilMuh/easy-pr-review'));
