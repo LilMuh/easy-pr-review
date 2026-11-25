@@ -1,0 +1,4 @@
+node_modules/
+.env
+.review/
+.DS_Store
