@@ -485,6 +485,7 @@ function threadHtml(key, label, lineText) {
   return html;
 }
 
+// 数据面板用的快照。第 i 步没有 data 时，沿用前面最近一个有 data 的步骤。own 表示快照属于第 i 步，这时才标出新增的行和修改的格子。
 function snapshot(f, i) {
   for (let j = i; j >= 0; j--) {
     if (f.steps[j].data && f.steps[j].data.length) return { tables: f.steps[j].data, own: j === i };
@@ -674,12 +675,13 @@ function render() {
 }
 
 // ---------- 动作 ----------
-function go(id, n) {
-  const f = D.flows.find((x) => x.id === id);
+// 调试器显示流程 flowId 的第 n 步（从 0 开始），保存进度，然后重画页面。n 超出范围时不做任何事。
+function showStep(flowId, n) {
+  const f = D.flows.find((x) => x.id === flowId);
   if (n < 0 || n >= f.steps.length) return;
-  S.pos[id] = n;
-  (S.seen[id] ||= {})[f.steps[n].fp] = true;
-  S.focus = id;
+  S.pos[flowId] = n;
+  (S.seen[flowId] ||= {})[f.steps[n].fp] = true;
+  S.focus = flowId;
   save();
   render();
 }
@@ -736,6 +738,7 @@ async function sendStatus() {
   render();
 }
 
+// 页面上所有带 data-act 的按钮都由这个处理器分派。
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.dataset.act === 'viewed') return;
@@ -753,16 +756,16 @@ document.addEventListener('click', (e) => {
     render();
     document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });
     e.preventDefault();
-  } else if (act === 'prev') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) - 1);
-  else if (act === 'next') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) + 1);
-  else if (act === 'restart') go(el.dataset.flow, 0);
-  else if (act === 'go') go(el.dataset.flow, Number(el.dataset.n));
+  } else if (act === 'prev') showStep(el.dataset.flow, (S.pos[el.dataset.flow] || 0) - 1);
+  else if (act === 'next') showStep(el.dataset.flow, (S.pos[el.dataset.flow] || 0) + 1);
+  else if (act === 'restart') showStep(el.dataset.flow, 0);
+  else if (act === 'go') showStep(el.dataset.flow, Number(el.dataset.n));
   else if (act === 'gostep') {
     // 从改动对照跳到对应的步骤
     const id = el.dataset.flow;
     S.open[id] = true;
     S.done[id] = null;
-    go(id, Number(el.dataset.n));
+    showStep(id, Number(el.dataset.n));
     document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });
   }
   else if (act === 'finish') setDone(el.dataset.flow, true);
@@ -836,12 +839,13 @@ document.addEventListener('input', (e) => {
   if (btn) btn.disabled = !S.draft.body.trim() && !S.draft.sug;
 });
 
+// 键盘单步。焦点在调试器中时，→ 和 j 走到下一步，← 和 k 回到上一步。焦点在输入框中时，按键用于输入，不单步。
 document.addEventListener('keydown', (e) => {
   const dbg = e.target.closest && e.target.closest('[data-dbg]');
   if (!dbg || /^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
   const id = dbg.dataset.dbg;
-  if (e.key === 'ArrowRight' || e.key === 'j') { e.preventDefault(); go(id, (S.pos[id] || 0) + 1); }
-  if (e.key === 'ArrowLeft' || e.key === 'k') { e.preventDefault(); go(id, (S.pos[id] || 0) - 1); }
+  if (e.key === 'ArrowRight' || e.key === 'j') { e.preventDefault(); showStep(id, (S.pos[id] || 0) + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'k') { e.preventDefault(); showStep(id, (S.pos[id] || 0) - 1); }
 });
 
 document.title = `${T.tour} · ${D.pr.repo}#${D.pr.number}`;
