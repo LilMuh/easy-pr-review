@@ -9,6 +9,8 @@ import { classify, globToRegex, mergeRules } from '../src/classify.js';
 import { fixStep, coverage, buildPage, renderHtml } from '../src/build.js';
 import { parsePrUrl } from '../src/github.js';
 import { serve } from '../src/server.js';
+import { resolveLanguage, normalizeLang } from '../src/language.js';
+import { instructions, context } from '../src/prepare.js';
 
 const PATCH = `@@ -1,3 +1,5 @@
  a
@@ -150,7 +152,7 @@ function fixture(code) {
   fs.mkdirSync(path.join(dir, 'src'));
   fs.writeFileSync(path.join(dir, 'src', 'a.py'), code);
   fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({
-    lang: 'zh', owner: 'o', repo: 'r', number: 1, url: 'https://github.com/o/r/pull/1', state: 'open',
+    lang: 'zh_CN', owner: 'o', repo: 'r', number: 1, url: 'https://github.com/o/r/pull/1', state: 'open',
     title: 't', author: 'u', headRef: 'h', baseRef: 'main', headSha: 'abc1234',
     files: [{ path: 'a.py', status: 'added', additions: 2, deletions: 0, tier: 'detail', patch: '', added: [1, 2], commentable: [1, 2], blocks: [{ start: 1, end: 2 }] }],
   }));
@@ -166,6 +168,8 @@ test('指纹只在代码变了时变化', () => {
   assert.notEqual(a.flows[0].steps[0].fp, c.flows[0].steps[0].fp);
   assert.notEqual(a.flows[0].fp, c.flows[0].fp);
   assert.ok(a.itemFps._skim && a.itemFps._checks);
+  assert.equal(a.lang, 'zh_CN');
+  assert.equal(a.htmlLang, 'zh-CN');
 });
 
 function request(port, { host, token, path: p = '/' }) {
@@ -198,4 +202,25 @@ test('serve 拒绝别的 Host 和没有 token 的请求', async () => {
   } finally {
     server.close();
   }
+});
+
+test('resolveLanguage 读 language 的值', () => {
+  assert.equal(resolveLanguage(undefined), 'zh_CN');
+  assert.equal(resolveLanguage(''), 'zh_CN');
+  assert.equal(resolveLanguage('en_US'), 'en_US');
+  assert.throws(() => resolveLanguage('zh_TW'), /zh_TW 还不支持/);
+  assert.throws(() => resolveLanguage('fr_FR'), /只能是 zh_CN 或 en_US/);
+});
+
+test('旧的 lang 值按新的值处理', () => {
+  assert.equal(normalizeLang('zh'), 'zh_CN');
+  assert.equal(normalizeLang('en'), 'en_US');
+  assert.equal(normalizeLang('en_US'), 'en_US');
+});
+
+test('instructions 和 context 按语言选文字', () => {
+  assert.notEqual(instructions('en_US'), instructions('zh_CN'));
+  assert.equal(instructions('zh'), instructions('zh_CN'));
+  const meta = { url: 'u', title: 't', body: '', files: [], lang: 'en_US' };
+  assert.ok(!/[\u4e00-\u9fff]/.test(context(meta, os.tmpdir())));
 });

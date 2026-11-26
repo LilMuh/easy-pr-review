@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHunks } from './diff.js';
+import { LANGUAGES, normalizeLang } from './language.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -188,7 +189,8 @@ export function buildPage(dir, flowsDoc) {
 
   return {
     page: {
-      lang: meta.lang,
+      lang: normalizeLang(meta.lang),
+      htmlLang: LANGUAGES[normalizeLang(meta.lang)].html,
       pr: {
         owner: meta.owner, repo: meta.repo, number: meta.number, url: meta.url, state: meta.state,
         title: meta.title, author: meta.author, headRef: meta.headRef, baseRef: meta.baseRef,

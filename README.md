@@ -29,6 +29,8 @@ npm install
 cp .env.example .env
 ```
 
+然后在 `.env` 中设置语言：`language=zh_CN`（简体中文）或 `language=en_US`（英文）。默认是 `zh_CN`。整个流程都用这个语言：AI 写的流程和审查结果、给 AI 的上下文，以及审核页的界面文字。`prepare` 把语言写进上下文包，所以以后修改 `.env`，只影响下一次 `prepare`。
+
 ## 两条路线
 
 生成流程这一步需要 AI。你可以选择下面任意一条路线。
@@ -60,8 +62,8 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 
 | 命令 | 作用 |
 |---|---|
-| `review <PR链接> [--serve] [--status] [--lang en]` | 一键完成全部步骤。没有 API key 时，在 prepare 之后停下来 |
-| `prepare <PR链接> [--lang en] [--rules 文件]` | 拉取 PR，给文件分级，写出上下文包 `.review/<owner>-<repo>-<n>/` |
+| `review <PR链接> [--serve] [--status]` | 一键完成全部步骤。没有 API key 时，在 prepare 之后停下来 |
+| `prepare <PR链接> [--rules 文件]` | 拉取 PR，给文件分级，写出上下文包 `.review/<owner>-<repo>-<n>/` |
 | `analyze <dir>` | 调用 Claude API，写出 `<dir>/flows.json` |
 | `render <dir> [--flows 文件] [--out 文件]` | 校正行号，做覆盖检查，写出 `<dir>/review.html` |
 | `serve <dir> [--port 4173] [--status]` | 在本地打开审核页 |

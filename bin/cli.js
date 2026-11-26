@@ -6,19 +6,21 @@ import { prepare } from '../src/prepare.js';
 import { analyze, hasApiKey } from '../src/analyze.js';
 import { buildPage, renderHtml } from '../src/build.js';
 import { serve } from '../src/server.js';
+import { resolveLanguage } from '../src/language.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 const HELP = `用法：
-  easy-pr-review review <PR链接> [--serve] [--status] [--lang zh|en]   一键：准备、分析、生成
-  easy-pr-review prepare <PR链接> [--lang zh|en] [--rules 规则文件]     拉取 PR，写出上下文包
+  easy-pr-review review <PR链接> [--serve] [--status]                 一键：准备、分析、生成
+  easy-pr-review prepare <PR链接> [--rules 规则文件]                   拉取 PR，写出上下文包
   easy-pr-review analyze <上下文包目录>                                 调用 Claude API，写出 flows.json
   easy-pr-review render <上下文包目录> [--flows 文件] [--out 文件]       覆盖检查，生成审核页
   easy-pr-review serve <上下文包目录> [--port 4173] [--status]           在本地打开审核页，评论同步到 GitHub
 
 环境变量（可以写在 .env 中）：
   ANTHROPIC_API_KEY      Claude API key。设为 null 时，AI 这一步交给 Claude Code
-  EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5`;
+  EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5
+  language               语言：zh_CN 或 en_US，默认 zh_CN。整个流程都用这个语言`;
 
 // 把命令行参数拆成位置参数 _ 和选项。--x 后面有值时，x 取这个值。--x 后面没有值时，x 为 true。
 // Split the arguments into positional arguments (_) and options. If a value follows --x, x gets that value. If no value follows --x, x is true.
@@ -82,7 +84,9 @@ async function main() {
   loadEnv();
   const args = parseArgs(process.argv.slice(2));
   const [cmd, target] = args._;
-  const lang = args.lang || 'zh';
+  // 语言只在 .env 中设置。值不支持时，任何命令都在这里停止。
+  // The language is set only in .env. If the value is not supported, every command stops here.
+  const lang = resolveLanguage(process.env.language);
 
   if (cmd === 'prepare') {
     const dir = await prepare(target, { lang, rulesPath: args.rules });

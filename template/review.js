@@ -619,6 +619,6 @@ document.addEventListener('keydown', (e) => {
 // 设置标题和语言，画出页面，然后读评论。
 // Set the title and the language, draw the page, then read the comments.
 document.title = `${T.tour} · ${D.pr.repo}#${D.pr.number}`;
-document.documentElement.lang = ZH ? 'zh-CN' : 'en';
+document.documentElement.lang = D.htmlLang;
 render();
 loadComments();

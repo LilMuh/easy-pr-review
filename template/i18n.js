@@ -1,6 +1,6 @@
-// 界面文字。D.lang 是 en 时用英文，其他情况用中文。
-// The interface text. Use English when D.lang is en. Use Chinese in all other cases.
-const ZH = D.lang !== 'en';
+// 界面文字。D.lang 是 en_US 时用英文，其他情况用中文。
+// The interface text. Use English when D.lang is en_US. Use Chinese in all other cases.
+const ZH = D.lang !== 'en_US';
 const T = ZH ? {
   open: 'Open', merged: 'Merged', closed: 'Closed', conversation: '对话', files: '修改的文件', tour: '审核导览',
   how: ['这一页按<b>数据流动的顺序</b>排列 PR 的改动。', '每一项先显示外层：谁触发，走哪个入口，读写什么。',

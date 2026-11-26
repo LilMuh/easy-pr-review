@@ -5,6 +5,7 @@ import { parsePrUrl, fetchPr, fetchContent } from './github.js';
 import { parsePatch } from './diff.js';
 import { classify, mergeRules } from './classify.js';
 import { FLOWS_SCHEMA } from './schema.js';
+import { LANGUAGES, normalizeLang } from './language.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -23,7 +24,7 @@ const FULL_FILE_MAX_LINES = 600;
  * 拉取 PR，给文件分级，写出上下文包。返回上下文包的目录。
  * Fetch the PR, give each file a tier, and write the context package. Return the directory of the context package.
  */
-export async function prepare(url, { lang = 'zh', rulesPath, outRoot = '.review' } = {}) {
+export async function prepare(url, { lang = 'zh_CN', rulesPath, outRoot = '.review' } = {}) {
   const ref = parsePrUrl(url);
   const pr = await fetchPr(ref);
   const rules = await loadRules(ref, pr.headSha, rulesPath);
@@ -72,7 +73,7 @@ async function loadRules(ref, sha, rulesPath) {
  * The writing instructions. The API route uses them as the system prompt. The Claude Code route reads this file.
  */
 export function instructions(lang) {
-  const file = lang === 'en' ? 'instructions.en.md' : 'instructions.zh.md';
+  const file = `instructions.${LANGUAGES[normalizeLang(lang)].file}.md`;
   return fs.readFileSync(path.join(ROOT, 'prompts', file), 'utf8');
 }
 
@@ -115,25 +116,41 @@ function numbered(content, added, blocks, removed) {
   return out.join('\n');
 }
 
+// context.md 中的标题和说明，按语言选择。
+// The headings and notes in context.md, by language.
+const CONTEXT_TEXT = {
+  zh: {
+    title: '标题：', files: '# 文件和级别\n\n| 文件 | 状态 | 增减 | 级别 |\n|---|---|---|---|',
+    detail: '\n# 细看和入口文件\n\n行号是 head 上的行号。行号后面的 + 表示这一行是这个 PR 新增的。没有行号、只有 - 的行是这个 PR 删除的旧代码。',
+    tier: (t) => `（${t}）`, skim: '\n# 略看文件的改动\n',
+  },
+  en: {
+    title: 'Title: ', files: '# Files and tiers\n\n| File | Status | Changes | Tier |\n|---|---|---|---|',
+    detail: '\n# Detail and entry files\n\nLine numbers are head line numbers. A + after the line number marks a line that this PR adds. A line with only - and no line number is old code that this PR deletes.',
+    tier: (t) => ` (${t})`, skim: '\n# Changes in skim files\n',
+  },
+};
+
 /**
  * 给 AI 的上下文：PR 说明、文件级别、带行号的代码。
  * The context for the AI: the PR description, the file tiers, and the code with line numbers.
  */
 export function context(meta, dir) {
+  const text = CONTEXT_TEXT[LANGUAGES[normalizeLang(meta.lang)].file];
   const parts = [];
-  parts.push(`# PR\n\n${meta.url}\n\n标题：${meta.title}\n\n${meta.body.trim()}\n`);
-  parts.push('# 文件和级别\n\n| 文件 | 状态 | 增减 | 级别 |\n|---|---|---|---|');
+  parts.push(`# PR\n\n${meta.url}\n\n${text.title}${meta.title}\n\n${meta.body.trim()}\n`);
+  parts.push(text.files);
   for (const f of meta.files) parts.push(`| ${f.path} | ${f.status} | +${f.additions} −${f.deletions} | ${f.tier} |`);
 
-  parts.push('\n# 细看和入口文件\n\n行号是 head 上的行号。行号后面的 + 表示这一行是这个 PR 新增的。没有行号、只有 - 的行是这个 PR 删除的旧代码。');
+  parts.push(text.detail);
   for (const f of meta.files) {
     if (!['detail', 'entry'].includes(f.tier) || f.status === 'removed') continue;
     const file = path.join(dir, 'src', f.path);
     if (!fs.existsSync(file)) continue;
-    parts.push(`\n## ${f.path}（${f.tier}）\n\n\`\`\`\n${numbered(fs.readFileSync(file, 'utf8'), f.added, f.blocks, f.removed)}\n\`\`\``);
+    parts.push(`\n## ${f.path}${text.tier(f.tier)}\n\n\`\`\`\n${numbered(fs.readFileSync(file, 'utf8'), f.added, f.blocks, f.removed)}\n\`\`\``);
   }
 
-  parts.push('\n# 略看文件的改动\n');
+  parts.push(text.skim);
   for (const f of meta.files) {
     if (f.tier !== 'skim') continue;
     parts.push(`## ${f.path}\n\n\`\`\`diff\n${f.patch}\n\`\`\`\n`);
