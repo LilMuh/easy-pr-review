@@ -1,8 +1,14 @@
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import Anthropic from '@anthropic-ai/sdk';
 import { obj, str } from './schema.js';
 import { LANGUAGES, normalizeLang } from './language.js';
+import { hasApiKey, DEFAULT_MODEL } from './analyze.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -166,4 +172,115 @@ export function round1Message(prompt1, contextText, lang) {
  */
 export function round2Message(prompt2, lang) {
   return `${prompt2.trim()}\n\n${FORMAT[fileOf(lang)][2]}`;
+}
+
+// ---------- backend ----------
+// backend 运行模型。first 开始一个对话，next 在同一个对话中继续，close 清理。
+// A backend runs the model. first starts a conversation, next continues the same conversation, and close cleans up.
+
+/**
+ * 用 Anthropic API 运行两轮。第 2 次请求带上第 1 轮的问答。
+ * Run the two rounds with the Anthropic API. The second request includes the first question and answer.
+ */
+export function apiBackend({ model = process.env.EASY_PR_REVIEW_MODEL || DEFAULT_MODEL, client = new Anthropic() } = {}) {
+  const messages = [];
+  const ask = async (message, schema) => {
+    messages.push({ role: 'user', content: message });
+    // 参数和 analyze.js 相同：流式请求，拒答时服务端换模型重试。
+    // The parameters are the same as in analyze.js: a streaming request, and the server retries with a different model on a refusal.
+    const stream = client.beta.messages.stream({
+      model,
+      max_tokens: 64000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'high', format: { type: 'json_schema', schema } },
+      messages: [...messages],
+    });
+    const reply = await stream.finalMessage();
+    if (reply.stop_reason === 'refusal') throw new Error(`Claude 拒绝了这个请求：${reply.stop_details?.explanation || '没有说明'}`);
+    if (reply.stop_reason === 'max_tokens') throw new Error('输出超过 max_tokens，审查结果不完整。请减少 PR 的改动，或分开审核。');
+    // 助手的回复原样放回对话，包括思考块，第 2 轮才能接着第 1 轮。
+    // Put the reply back into the conversation as it is, with the thinking blocks, so that round 2 continues round 1.
+    messages.push({ role: 'assistant', content: reply.content });
+    return JSON.parse(reply.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
+  };
+  return { route: 'api', model, first: ask, next: ask, close: async () => {} };
+}
+
+/**
+ * 拼出 claude -p 的参数。有 sessionId 时开始新会话，有 resume 时接着这个会话。
+ * Build the arguments for claude -p. sessionId starts a new session. resume continues that session.
+ */
+export function cliArgs({ sessionId, resume, schema }) {
+  const session = sessionId ? ['--session-id', sessionId] : ['--resume', resume];
+  // --tools '' 去掉全部工具，会话不能读文件，也不能运行命令。
+  // --tools '' removes all tools, so the session cannot read files or run commands.
+  return ['-p', ...session, '--tools', '', '--strict-mcp-config', '--output-format', 'json', '--json-schema', JSON.stringify(schema)];
+}
+
+/**
+ * 从 claude -p --output-format json 的输出中取出结构化结果。
+ * Get the structured result from the output of claude -p --output-format json.
+ */
+export function parseCliOutput(stdout) {
+  const out = JSON.parse(stdout);
+  if (out.is_error || out.subtype !== 'success') throw new Error(`claude -p 出错：${out.result || out.subtype}`);
+  if (!out.structured_output) throw new Error('claude -p 没有返回结构化结果。');
+  return out.structured_output;
+}
+
+// 运行 claude，消息从 stdin 传入。消息很大，不能放进命令行参数。
+// Run claude with the message on stdin. The message is large and cannot go in the arguments.
+async function runClaude(args, { input, cwd }) {
+  const child = promisify(execFile)('claude', args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+  child.child.stdin.end(input);
+  try {
+    return (await child).stdout;
+  } catch (e) {
+    // claude 出错时，stdout 中常常有带原因的 JSON。
+    // When claude fails, stdout often has JSON with the reason.
+    if (e.stdout) return e.stdout;
+    throw e;
+  }
+}
+
+/**
+ * 用 claude -p 运行两轮。第 1 轮是一个新会话，第 2 轮用 --resume 接着它。
+ * Run the two rounds with claude -p. Round 1 is a new session. Round 2 continues it with --resume.
+ */
+export function cliBackend({ run = runClaude } = {}) {
+  let id = null;
+  let cwd = null;
+  const call = async (args, input) => {
+    try {
+      return parseCliOutput(await run(args, { input, cwd }));
+    } catch (e) {
+      if (e.code === 'ENOENT') throw new Error('没有找到 claude 命令。请安装 Claude Code 并登录，或者在 .env 中设置 ANTHROPIC_API_KEY。');
+      throw e;
+    }
+  };
+  return {
+    route: 'cli',
+    model: 'claude -p',
+    async first(message, schema) {
+      // 空的临时目录：会话不会加载本仓库的 CLAUDE.md。
+      // An empty temporary directory, so the session does not load the CLAUDE.md of this repository.
+      cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-cr-'));
+      id = crypto.randomUUID();
+      return call(cliArgs({ sessionId: id, schema }), message);
+    },
+    next: (message, schema) => call(cliArgs({ resume: id, schema }), message),
+    async close() {
+      if (cwd) fs.rmSync(cwd, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * 有 API key 时用 API，否则用 claude -p。
+ * Use the API when an API key exists. Otherwise use claude -p.
+ */
+export function pickBackend() {
+  return hasApiKey() ? apiBackend() : cliBackend();
 }

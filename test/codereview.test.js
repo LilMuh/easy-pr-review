@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message } from '../src/codereview.js';
+import fs from 'node:fs';
+import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend } from '../src/codereview.js';
 
 test('中文 prompt 是用户给的原文', () => {
   assert.ok(readPrompt(1, 'zh_CN').startsWith('对代码变更进行全面审查，重点关注：'));
@@ -37,4 +38,58 @@ test('两个 schema 的字段都必填', () => {
   assert.deepEqual([...f.required].sort(), ['category', 'code', 'file', 'fix', 'id', 'line', 'reason', 'severity', 'thoughts', 'title']);
   assert.ok(CRITIQUE_SCHEMA.properties.verdicts.items.required.includes('correction'));
   assert.deepEqual(CRITIQUE_SCHEMA.required, ['verdicts', 'summary']);
+});
+
+// claude -p --output-format json 的输出样例（2.1.280 实测的字段）
+// A sample of the claude -p --output-format json output (fields checked on 2.1.280)
+const CLI_OUT = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 'x', result: '{"findings":[]}', structured_output: { findings: [] } });
+
+test('cliArgs 第 1 轮不给工具，第 2 轮接着同一个会话', () => {
+  const a = cliArgs({ sessionId: 'x', schema: REVIEW_SCHEMA });
+  const b = cliArgs({ resume: 'x', schema: CRITIQUE_SCHEMA });
+  assert.deepEqual(a.slice(0, 6), ['-p', '--session-id', 'x', '--tools', '', '--strict-mcp-config']);
+  assert.deepEqual(b.slice(0, 3), ['-p', '--resume', 'x']);
+  assert.equal(JSON.parse(b[b.indexOf('--json-schema') + 1]).required[1], 'summary');
+});
+
+test('parseCliOutput 取出 structured_output，出错时抛出', () => {
+  assert.deepEqual(parseCliOutput(CLI_OUT), { findings: [] });
+  assert.throws(() => parseCliOutput(JSON.stringify({ is_error: true, subtype: 'error_max_turns', result: 'boom' })), /boom|error_max_turns/);
+});
+
+test('cliBackend 从 stdin 传消息，两轮用同一个 id', async () => {
+  const calls = [];
+  const run = async (args, opts) => { calls.push({ args, opts }); return CLI_OUT; };
+  const be = cliBackend({ run });
+  await be.first('M1', REVIEW_SCHEMA);
+  await be.next('M2', CRITIQUE_SCHEMA);
+  await be.close();
+  assert.equal(calls[0].opts.input, 'M1');
+  assert.equal(calls[1].opts.input, 'M2');
+  assert.ok(!calls[0].args.includes('M1'));
+  assert.equal(calls[0].args[2], calls[1].args[2]);
+  assert.equal(calls[0].opts.cwd, calls[1].opts.cwd);
+  assert.ok(!fs.existsSync(calls[0].opts.cwd));
+});
+
+test('没有 claude 命令时给出清楚的原因', async () => {
+  const run = async () => { throw Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }); };
+  const be = cliBackend({ run });
+  await assert.rejects(be.first('M', REVIEW_SCHEMA), /没有找到 claude 命令/);
+  await be.close();
+});
+
+test('apiBackend 第 2 次请求带上第 1 轮的问答', async () => {
+  const sent = [];
+  const client = { beta: { messages: { stream: (params) => {
+    sent.push(structuredClone(params));
+    return { finalMessage: async () => ({ stop_reason: 'end_turn', model: 'm', content: [{ type: 'text', text: '{"ok":' + sent.length + '}' }] }) };
+  } } } };
+  const be = apiBackend({ model: 'm', client });
+  assert.deepEqual(await be.first('M1', REVIEW_SCHEMA), { ok: 1 });
+  assert.deepEqual(await be.next('M2', CRITIQUE_SCHEMA), { ok: 2 });
+  assert.deepEqual(sent[0].messages.map((m) => m.role), ['user']);
+  assert.deepEqual(sent[1].messages.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.equal(sent[1].messages[2].content, 'M2');
+  assert.deepEqual(sent[1].output_config.format.schema, CRITIQUE_SCHEMA);
 });
