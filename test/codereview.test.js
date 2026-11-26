@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { codeReviewPage } from '../src/codereview-page.js';
-import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend, codeReview } from '../src/codereview.js';
+import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend, codeReview, CLI_MODEL } from '../src/codereview.js';
 
 test('中文 prompt 是用户给的原文', () => {
   assert.ok(readPrompt(1, 'zh_CN').startsWith('对代码变更进行全面审查，重点关注：'));
@@ -53,6 +53,12 @@ test('cliArgs 第 1 轮不给工具，第 2 轮接着同一个会话', () => {
   assert.deepEqual(a.slice(0, 6), ['-p', '--session-id', 'x', '--tools', '', '--strict-mcp-config']);
   assert.deepEqual(b.slice(0, 3), ['-p', '--resume', 'x']);
   assert.equal(JSON.parse(b[b.indexOf('--json-schema') + 1]).required[1], 'summary');
+});
+
+test('cli 路线用 CLI_MODEL 指定的模型', () => {
+  const a = cliArgs({ sessionId: 'x', schema: REVIEW_SCHEMA, model: CLI_MODEL });
+  assert.equal(a[a.indexOf('--model') + 1], 'claude-sonnet-5');
+  assert.equal(cliBackend({ run: async () => CLI_OUT }).model, 'claude-sonnet-5');
 });
 
 test('parseCliOutput 取出 structured_output，出错时抛出', () => {

@@ -209,14 +209,20 @@ export function apiBackend({ model = process.env.EASY_PR_REVIEW_MODEL || DEFAULT
 }
 
 /**
+ * cli 路线用的模型。默认模型（Opus 5.5 1M）的安全分类器会拦截代码审查的请求，Sonnet 能通过。
+ * The model of the cli route. The safety classifier of the default model (Opus 5.5 1M) blocks the review request. Sonnet passes.
+ */
+export const CLI_MODEL = 'claude-sonnet-5';
+
+/**
  * 拼出 claude -p 的参数。有 sessionId 时开始新会话，有 resume 时接着这个会话。
  * Build the arguments for claude -p. sessionId starts a new session. resume continues that session.
  */
-export function cliArgs({ sessionId, resume, schema }) {
+export function cliArgs({ sessionId, resume, schema, model = CLI_MODEL }) {
   const session = sessionId ? ['--session-id', sessionId] : ['--resume', resume];
   // --tools '' 去掉全部工具，会话不能读文件，也不能运行命令。
   // --tools '' removes all tools, so the session cannot read files or run commands.
-  return ['-p', ...session, '--tools', '', '--strict-mcp-config', '--output-format', 'json', '--json-schema', JSON.stringify(schema)];
+  return ['-p', ...session, '--tools', '', '--strict-mcp-config', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(schema)];
 }
 
 /**
@@ -262,7 +268,7 @@ export function cliBackend({ run = runClaude } = {}) {
   };
   return {
     route: 'cli',
-    model: 'claude -p',
+    model: CLI_MODEL,
     async first(message, schema) {
       // 空的临时目录：会话不会加载本仓库的 CLAUDE.md。
       // An empty temporary directory, so the session does not load the CLAUDE.md of this repository.
