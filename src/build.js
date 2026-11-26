@@ -171,10 +171,15 @@ export function buildPage(dir, flowsDoc) {
   };
 }
 
-/** 把数据放进模板，返回完整的 HTML。 */
+const read = (name) => fs.readFileSync(path.join(ROOT, 'template', name), 'utf8');
+
+/** 把数据、样式和脚本放进模板，返回单个 HTML 文件。 */
 export function renderHtml(page, mode = {}) {
-  const template = fs.readFileSync(path.join(ROOT, 'template', 'review.html'), 'utf8');
   const data = JSON.stringify({ ...page, mode }).replace(/</g, '\\u003c');
   // 用函数替换，避免数据中的 $& 之类被当成替换模式
-  return template.replace('/*__DATA__*/null', () => data);
+  return read('review.html')
+    .replace('/*__DATA__*/null', () => data)
+    .replace('<link rel="stylesheet" href="review.css">', () => `<style>\n${read('review.css')}</style>`)
+    // 脚本中的 </script 会提前结束 <script>，所以转义
+    .replace(/<script src="([\w.]+)"><\/script>/g, (_, name) => `<script>\n${read(name).replace(/<\/script/gi, '<\\/script')}</script>`);
 }

@@ -58,6 +58,14 @@ test('classify 识别 Python 和 Go 的测试文件', () => {
   }
 });
 
+test('classify 把样式和界面文字归到 skim', () => {
+  for (const p of ['a.css', 'web/b.scss', 'web/c.less', 'messages.zh.xlf', 'src/i18n/zh.json', 'web/src/locales/zh.json', 'src/i18n.ts']) {
+    assert.equal(classify({ path: p, status: 'added' }, ''), 'skim', p);
+  }
+  // test 排在 skim 前面
+  assert.equal(classify({ path: 'src/i18n.test.js', status: 'added' }, ''), 'test');
+});
+
 test('mergeRules 让仓库规则和默认规则同时生效', () => {
   const rules = mergeRules({ tiers: { skim: [{ path: 'schemas/**' }] } });
   assert.equal(classify({ path: 'schemas/order.py', status: 'added' }, '', rules), 'skim');
@@ -122,6 +130,14 @@ test('buildPage 和 renderHtml 生成审核页', () => {
   const html = renderHtml(page);
   assert.ok(html.includes('return \\"$&\\"'));
   assert.ok(!html.includes('/*__DATA__*/'));
+});
+
+test('renderHtml 把样式和脚本内联，输出单个文件', () => {
+  const html = renderHtml(fixture('def f():\n    return 1\n'));
+  assert.ok(!/<link[^>]*href/i.test(html));
+  assert.ok(!/<script[^>]*src/i.test(html));
+  assert.ok(html.includes('const T = ZH ?'));
+  assert.ok(html.includes('loadComments();'));
 });
 
 function fixture(code) {
