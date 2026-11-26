@@ -98,7 +98,7 @@ aside{flex:1 1 240px;min-width:0}
 .now{border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:var(--subtle);border:1px solid var(--line)}
 .now.note{background:var(--hl);border-color:var(--hl-line)}
 .now .ttl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:600}
-.now p{margin:0;max-width:92ch}
+.now p{margin:0}
 .kind{font-size:12px;font-weight:500;border-radius:2em;padding:0 8px;border:1px solid}
 .kind.new{background:var(--green-soft);color:var(--green-fg);border-color:var(--green-line)}
 .kind.branch{background:var(--bg);color:var(--muted);border:1px dashed var(--faint)}
@@ -175,15 +175,12 @@ html[data-wrap="off"] .ln .c-tx{flex:none;white-space:pre}
 .panel{overflow:hidden}
 .panel h6{margin:0;font-size:12px;font-weight:600;color:var(--muted);padding:5px 10px;background:var(--subtle);border-bottom:1px solid var(--line)}
 .panel .pb{padding:8px 10px;font-size:12px}
-.lanes{display:grid;gap:6px;padding:10px}
-.node{grid-row:1;text-align:center;font-size:12px;font-weight:500;border-radius:6px;padding:5px 2px;border:1.5px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
-.node.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
-.node.on.external{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
-.node.on.db{border-color:var(--green-fg);background:var(--green-soft);color:var(--green-fg)}
-.arrow{grid-row:2;display:flex;align-items:center;height:18px;padding:0 18px;color:var(--accent);font-size:11px}
-.arrow span{flex:1;height:2px;background:var(--accent)}
-.payload{grid-row:3;text-align:center;font:11.5px var(--mono);overflow-wrap:anywhere}
-.idle{grid-row:2;text-align:center;font-size:12px;color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.flow .h{color:var(--muted);font-weight:600}
+.flow .node{border-radius:6px;padding:1px 8px;white-space:nowrap;font-weight:500;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent)}
+.flow .node.external{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
+.flow .node.db{border-color:var(--green-fg);background:var(--green-soft);color:var(--green-fg)}
+.flow code{font:11.5px var(--mono);overflow-wrap:anywhere}
 .stack{font-family:var(--mono);display:flex;flex-direction:column;gap:2px}
 .stack span{color:var(--muted);overflow-wrap:anywhere}
 .stack span:first-child{color:var(--fg);font-weight:600}

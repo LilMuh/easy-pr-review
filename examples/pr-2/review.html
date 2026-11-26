@@ -114,7 +114,7 @@ aside{flex:1 1 240px;min-width:0}
 .now{border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:var(--subtle);border:1px solid var(--line)}
 .now.note{background:var(--hl);border-color:var(--hl-line)}
 .now .ttl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:600}
-.now p{margin:0;max-width:92ch}
+.now p{margin:0}
 .kind{font-size:12px;font-weight:500;border-radius:2em;padding:0 8px;border:1px solid}
 .kind.new{background:var(--green-soft);color:var(--green-fg);border-color:var(--green-line)}
 .kind.branch{background:var(--bg);color:var(--muted);border:1px dashed var(--faint)}
@@ -191,15 +191,12 @@ html[data-wrap="off"] .ln .c-tx{flex:none;white-space:pre}
 .panel{overflow:hidden}
 .panel h6{margin:0;font-size:12px;font-weight:600;color:var(--muted);padding:5px 10px;background:var(--subtle);border-bottom:1px solid var(--line)}
 .panel .pb{padding:8px 10px;font-size:12px}
-.lanes{display:grid;gap:6px;padding:10px}
-.node{grid-row:1;text-align:center;font-size:12px;font-weight:500;border-radius:6px;padding:5px 2px;border:1.5px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
-.node.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
-.node.on.external{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
-.node.on.db{border-color:var(--green-fg);background:var(--green-soft);color:var(--green-fg)}
-.arrow{grid-row:2;display:flex;align-items:center;height:18px;padding:0 18px;color:var(--accent);font-size:11px}
-.arrow span{flex:1;height:2px;background:var(--accent)}
-.payload{grid-row:3;text-align:center;font:11.5px var(--mono);overflow-wrap:anywhere}
-.idle{grid-row:2;text-align:center;font-size:12px;color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.flow .h{color:var(--muted);font-weight:600}
+.flow .node{border-radius:6px;padding:1px 8px;white-space:nowrap;font-weight:500;border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent)}
+.flow .node.external{border-color:var(--purple);background:var(--purple-soft);color:var(--purple)}
+.flow .node.db{border-color:var(--green-fg);background:var(--green-soft);color:var(--green-fg)}
+.flow code{font:11.5px var(--mono);overflow-wrap:anywhere}
 .stack{font-family:var(--mono);display:flex;flex-direction:column;gap:2px}
 .stack span{color:var(--muted);overflow-wrap:anywhere}
 .stack span:first-child{color:var(--fg);font-weight:600}
@@ -258,14 +255,14 @@ const T = ZH ? {
     '点「单步调试」打开调试器。点「下一步」或按 → 键，执行一步。最后一步的按钮是「完成」。',
     '左边是现在的代码：黄色是这一步涉及的代码，▶ 是执行停住的那一行，红点是每一步的断点。行号旁边有绿线的行是这次新增的。',
     '打开代码框上的「显示改动」，可以看到删除的旧代码。全部改动在「改动对照」中逐块审核。',
-    '右边显示数据流向、调用栈、变量和数据。黄色表示这一步变化的值，绿色表示这一步新增的行。',
+    '数据流向显示在步骤说明下面。右边显示调用栈、变量和数据。黄色表示这一步变化的值，绿色表示这一步新增的行。',
     '鼠标移到代码行上，点行首的 + 添加评论。点「建议修改」，可以写修改后的代码。',
     '作者推了新 commit 后，代码变了的步骤标为「代码变了」，所在的项要重新勾「已看」。没变的步骤保留进度。'],
   terms: '术语', who: '谁触发', entry: '入口', external: '外部服务', data: '数据',
   viewed: '已看', debug: (n) => `单步调试（${n} 步）`, collapse: '收起调试器', list: '看文件列表', hide: '收起',
   prev: '◀ 上一步', next: '下一步 ▶', finish: '✓ 完成', restart: '⟲ 重来', lastHint: '这是最后一步。点「完成」，这一项标为已看。',
   kinds: { new: '这次新增', branch: '本例不走这条分支', note: '审查注意' },
-  flow: '数据流向', stack: '调用栈', vars: '变量', dataPanel: '数据', idle: '这一步没有跨系统的数据流动。',
+  flow: '数据流向', stack: '调用栈', vars: '变量', dataPanel: '数据',
   noVars: '这一步没有要看的变量。', noData: '这条流程到这一步还没有读写数据。', empty: '（空）',
   newFile: (n) => `新文件 · ${n} 行`, modFile: (a, d) => `修改 · +${a} −${d}`,
   addAt: (l) => `在${l}添加评论`, lineLabel: (n) => `第 ${n} 行`, showDiff: '显示改动', diffTitle: '改动对照', diffWhat: '按文件列出这个 PR 的全部改动，样式和 GitHub 相同。每个改动块标出它属于哪一步，点击可以跳过去。', hunkCount: (n) => `${n} 个改动块`, inStep: '属于', noStep: '不属于任何一步', oldLabel: (n) => `旧文件第 ${n} 行`, wrap: '自动换行', suggest: '± 建议修改', placeholder: '写下评论', sugLabel: (l) => `修改后的代码。这一段代码会替换${l}。`,
@@ -287,14 +284,14 @@ const T = ZH ? {
     'Click "Step through" to open the debugger. Click "Next" or press → to run one step. The last step shows "Done".',
     'The left side shows the current code. Yellow marks the code of this step. ▶ marks the line where execution stops. Red dots are the breakpoints of the steps. A green bar next to the line number marks an added line.',
     'Turn on "Show changes" above the code to see deleted lines. Review every change hunk by hunk in "All changes".',
-    'The right side shows data flow, call stack, variables, and data. Yellow marks values that change in this step. Green marks rows that this step adds.',
+    'The data flow shows below the step text. The right side shows the call stack, variables, and data. Yellow marks values that change in this step. Green marks rows that this step adds.',
     'Move the pointer over a code line and click + to add a comment. Click "Suggest change" to write new code.',
     'After the author pushes a new commit, steps with changed code show "Code changed", and their item must be marked as viewed again. Steps without changes keep their progress.'],
   terms: 'Terms', who: 'Trigger', entry: 'Entry', external: 'External', data: 'Data',
   viewed: 'Viewed', debug: (n) => `Step through (${n} steps)`, collapse: 'Close debugger', list: 'Show files', hide: 'Hide',
   prev: '◀ Back', next: 'Next ▶', finish: '✓ Done', restart: '⟲ Restart', lastHint: 'This is the last step. Click "Done" to mark this item as viewed.',
   kinds: { new: 'New in this PR', branch: 'Not taken in this example', note: 'Review note' },
-  flow: 'Data flow', stack: 'Call stack', vars: 'Variables', dataPanel: 'Data', idle: 'No data moves between systems in this step.',
+  flow: 'Data flow', stack: 'Call stack', vars: 'Variables', dataPanel: 'Data',
   noVars: 'No variables to show in this step.', noData: 'This flow has not read or written data yet.', empty: '(empty)',
   newFile: (n) => `New file · ${n} lines`, modFile: (a, d) => `Modified · +${a} −${d}`,
   addAt: (l) => `Add a comment on ${l}`, lineLabel: (n) => `line ${n}`, showDiff: 'Show changes', diffTitle: 'All changes', diffWhat: 'All changes of this PR by file, in the GitHub diff style. Each hunk shows which steps it belongs to. Click a step to go there.', hunkCount: (n) => `${n} hunks`, inStep: 'In', noStep: 'Not in any step', oldLabel: (n) => `old line ${n}`, wrap: 'Wrap lines', suggest: '± Suggest change', placeholder: 'Leave a comment', sugLabel: (l) => `New code. It replaces ${l}.`,
@@ -548,19 +545,11 @@ function debuggerHtml(f) {
   const last = i === f.steps.length - 1;
   const where = `${s.file}:${s.start === s.end ? s.start : s.start + '–' + s.end}`;
 
-  // m 是这一步跨系统的数据流动，没有时为 null。lanes 是数据流向图：每个 actor 一列，箭头从 from 指向 to。
-  // m is the data movement between systems in this step, or null. lanes is the data flow chart: one column per actor, with an arrow from "from" to "to".
+  // 数据流向在步骤说明下面占一行：发出方 → 接收方，然后是 payload。这一步没有跨系统的数据流动时，不显示这一行。
+  // The data flow is one line below the step text: sender → receiver, then the payload. If no data moves between systems in this step, the line is hidden.
   const m = s.move && s.move.from ? s.move : null;
-  const names = D.actors.map((a) => a.name);
-  const from = m ? names.indexOf(m.from) : -1, to = m ? names.indexOf(m.to) : -1;
-  let lanes = D.actors.map((a) => `<span class="node ${a.kind} ${m && (a.name === m.from || a.name === m.to) ? 'on' : ''}">${esc(a.name)}</span>`).join('');
-  if (m && from >= 0 && to >= 0) {
-    const dir = to > from ? 'row' : 'row-reverse';
-    lanes += `<div class="arrow" style="grid-column:${Math.min(from, to) + 1} / ${Math.max(from, to) + 2};flex-direction:${dir}"><span></span>${to > from ? '▶' : '◀'}</div>`;
-    lanes += `<div class="payload" style="grid-column:1 / ${names.length + 1}">${esc(m.payload)}</div>`;
-  } else {
-    lanes += `<div class="idle" style="grid-column:1 / ${names.length + 1}">${T.idle}</div>`;
-  }
+  const kind = (name) => (D.actors.find((a) => a.name === name) || {}).kind || '';
+  const flow = m ? `<div class="flow"><span class="h">${T.flow}</span><span class="node ${esc(kind(m.from))}">${esc(m.from)}</span><span aria-hidden="true">→</span><span class="node ${esc(kind(m.to))}">${esc(m.to)}</span><code>${esc(m.payload)}</code></div>` : '';
 
   // 和上一步相比，值变了的变量标为 chg。
   // Mark a variable as chg if its value differs from the previous step.
@@ -590,6 +579,7 @@ function debuggerHtml(f) {
     <div class="now ${s.kind === 'note' ? 'note' : ''}">
       <div class="ttl"><span>${i + 1}. ${esc(s.title)}</span>${T.kinds[s.kind] ? `<span class="kind ${s.kind}">${T.kinds[s.kind]}</span>` : ''}${CHANGED.has(s.fp) ? `<span class="kind changed">${T.changed}</span>` : ''}<span class="where">${esc(where)}</span></div>
       <p>${esc(s.text)}</p>
+      ${flow}
     </div>
     <div class="dbg-main">
       <div class="box code">
@@ -597,7 +587,6 @@ function debuggerHtml(f) {
         <div class="lines" data-lines="${esc(f.id)}">${codeLines(f, i)}</div>
       </div>
       <div class="side">
-        <div class="box panel"><h6>${T.flow}</h6><div class="lanes" style="grid-template-columns:repeat(${names.length},minmax(0,1fr))">${lanes}</div></div>
         <div class="box panel"><h6>${T.stack}</h6><div class="pb stack">${(s.stack || []).map((x, k) => `<span>${k === 0 ? '▶ ' : '  '}${esc(x)}</span>`).join('')}</div></div>
         <div class="box panel"><h6>${T.vars}</h6><div class="pb vars">${vars || `<span class="muted" style="font-family:var(--sans)">${T.noVars}</span>`}</div></div>
         <div class="box panel"><h6>${T.dataPanel}</h6>${tables}</div>

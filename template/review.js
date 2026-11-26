@@ -233,19 +233,11 @@ function debuggerHtml(f) {
   const last = i === f.steps.length - 1;
   const where = `${s.file}:${s.start === s.end ? s.start : s.start + '–' + s.end}`;
 
-  // m 是这一步跨系统的数据流动，没有时为 null。lanes 是数据流向图：每个 actor 一列，箭头从 from 指向 to。
-  // m is the data movement between systems in this step, or null. lanes is the data flow chart: one column per actor, with an arrow from "from" to "to".
+  // 数据流向在步骤说明下面占一行：发出方 → 接收方，然后是 payload。这一步没有跨系统的数据流动时，不显示这一行。
+  // The data flow is one line below the step text: sender → receiver, then the payload. If no data moves between systems in this step, the line is hidden.
   const m = s.move && s.move.from ? s.move : null;
-  const names = D.actors.map((a) => a.name);
-  const from = m ? names.indexOf(m.from) : -1, to = m ? names.indexOf(m.to) : -1;
-  let lanes = D.actors.map((a) => `<span class="node ${a.kind} ${m && (a.name === m.from || a.name === m.to) ? 'on' : ''}">${esc(a.name)}</span>`).join('');
-  if (m && from >= 0 && to >= 0) {
-    const dir = to > from ? 'row' : 'row-reverse';
-    lanes += `<div class="arrow" style="grid-column:${Math.min(from, to) + 1} / ${Math.max(from, to) + 2};flex-direction:${dir}"><span></span>${to > from ? '▶' : '◀'}</div>`;
-    lanes += `<div class="payload" style="grid-column:1 / ${names.length + 1}">${esc(m.payload)}</div>`;
-  } else {
-    lanes += `<div class="idle" style="grid-column:1 / ${names.length + 1}">${T.idle}</div>`;
-  }
+  const kind = (name) => (D.actors.find((a) => a.name === name) || {}).kind || '';
+  const flow = m ? `<div class="flow"><span class="h">${T.flow}</span><span class="node ${esc(kind(m.from))}">${esc(m.from)}</span><span aria-hidden="true">→</span><span class="node ${esc(kind(m.to))}">${esc(m.to)}</span><code>${esc(m.payload)}</code></div>` : '';
 
   // 和上一步相比，值变了的变量标为 chg。
   // Mark a variable as chg if its value differs from the previous step.
@@ -275,6 +267,7 @@ function debuggerHtml(f) {
     <div class="now ${s.kind === 'note' ? 'note' : ''}">
       <div class="ttl"><span>${i + 1}. ${esc(s.title)}</span>${T.kinds[s.kind] ? `<span class="kind ${s.kind}">${T.kinds[s.kind]}</span>` : ''}${CHANGED.has(s.fp) ? `<span class="kind changed">${T.changed}</span>` : ''}<span class="where">${esc(where)}</span></div>
       <p>${esc(s.text)}</p>
+      ${flow}
     </div>
     <div class="dbg-main">
       <div class="box code">
@@ -282,7 +275,6 @@ function debuggerHtml(f) {
         <div class="lines" data-lines="${esc(f.id)}">${codeLines(f, i)}</div>
       </div>
       <div class="side">
-        <div class="box panel"><h6>${T.flow}</h6><div class="lanes" style="grid-template-columns:repeat(${names.length},minmax(0,1fr))">${lanes}</div></div>
         <div class="box panel"><h6>${T.stack}</h6><div class="pb stack">${(s.stack || []).map((x, k) => `<span>${k === 0 ? '▶ ' : '  '}${esc(x)}</span>`).join('')}</div></div>
         <div class="box panel"><h6>${T.vars}</h6><div class="pb vars">${vars || `<span class="muted" style="font-family:var(--sans)">${T.noVars}</span>`}</div></div>
         <div class="box panel"><h6>${T.dataPanel}</h6>${tables}</div>
