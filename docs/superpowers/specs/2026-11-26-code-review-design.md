@@ -250,23 +250,17 @@ AI 分两轮生成：第 1 轮列出问题，第 2 轮逐条质疑。第 1 轮�
 
 用户在 `.env` 中设置一次语言，整个流程都用这个语言。
 
-- 新的环境变量 `language`（小写）。值的写法是语言在前、地区在后，和系统 locale 相同：
-  - `zh_CN`：简体中文。
-  - `en_US`：英文。
-  - `zh_TW`：繁体中文。名字先预留，这次不做。填 `zh_TW` 时，命令报错：“zh_TW 还不支持，请用 zh_CN 或 en_US。”
-- `.env.example` 中写 `language=zh_CN`，所以 `cp .env.example .env` 以后就有这个设置。
-- 没有设置时，按 `zh_CN` 处理。值不在上面的列表中时，命令一开始就报错并停止。
-- 代码中有一张语言表，每种语言对应：文件名后缀（`zh_CN` 对应 `zh`，`en_US` 对应 `en`，现有的 `instructions.zh.md` 这类文件不改名），以及页面 `<html lang>` 的值（`zh-CN`、`en`）。以后加 `zh_TW` 时，只在这张表中加一行，再加对应的文件。
-- 删除 `prepare` 和 `review` 的 `--lang` 参数，语言只有 `.env` 一个来源。README、`bin/cli.js` 的帮助文字和命令表同步修改。
-- `prepare` 读 `language`，写进 `pr.json` 的 `lang`（值是 `zh_CN` 或 `en_US`）。后面的步骤（`analyze`、`codereview`、`render`、`serve`）都读 `pr.json` 的 `lang`，不再读环境变量。这样，一个上下文包从头到尾用同一个语言；中途改了 `.env`，只影响下一次 `prepare`。
-- 以前的上下文包中，`lang` 是 `zh` 或 `en`。读到这两个值时，分别按 `zh_CN` 和 `en_US` 处理。
-- `i18n.js` 现在用 `D.lang !== 'en'` 选文字，要改为按新的值选。
-- 语言决定这些内容：
-  - 写作要求：`instructions.zh.md` 或 `instructions.en.md`（现在已经这样）。
-  - `context.md` 中的标题和说明文字（现在只有中文）。
-  - 代码审查的两段 prompt：`code-review-*.zh.md` 或 `code-review-*.en.md`。
-  - 两轮格式说明的文字。
-  - 审核页的界面文字和 `<html lang>`。
+- 环境变量 `language`，格式是“语言_地区”，例如 `zh_CN`、`zh_TW`、`en_US`、`ja_JP`。没有设置时为 `zh_CN`。格式不对时，命令一开始就报错。
+- 语言只决定内容的语言，提示词不用每种语言各一份：
+  - 写作要求、两段审查 prompt 和 `context.md` 的标题只有中文和英文两份。中文的各个地区用中文，其他语言用英文。
+  - 写作要求的最后一行和两轮的格式说明告诉 AI 用哪个语言写。常见语言有语言名（例如 `zh_TW` → 繁體中文（台灣用語）），其他语言直接用代码。
+- 界面文字内置简体中文和英文。其他语言在 `prepare` 时由 AI 翻译英文界面文字（`src/translate.js`）：
+  - 翻译结果在 Node 的 `vm` 中执行，检查键名、数组长度和函数参数个数和英文版相同，通过以后缓存在 `.review/_ui/<语言>-<英文文字的 hash>.js`。
+  - `renderHtml` 把翻译结果内联在 `i18n.js` 前面（`UI_T`）。没有翻译时，中文的各个地区用简体，其他语言用英文。
+  - 翻译失败不影响 `prepare`。
+- 删除 `prepare` 和 `review` 的 `--lang` 参数，语言只有 `.env` 一个来源。
+- `prepare` 把语言写进 `pr.json` 的 `lang`。后面的步骤都读 `pr.json`。以前的上下文包中 `lang` 是 `zh` 或 `en`，分别按 `zh_CN` 和 `en_US` 处理。
+- 页面的 `<html lang>` 由语言得出（`zh_TW` → `zh-TW`）。
 - 不受影响：命令行打印的提示文字仍然是中文。
 - 变量名是小写的 `language`。它和 GNU gettext 的 `LANGUAGE`（大写）是两个变量，在 macOS 和 Linux 上不冲突。
 

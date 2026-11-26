@@ -26,7 +26,8 @@ node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发�
 
 - `src/github.js`：通过 `gh` 读 PR、文件内容和评论，发评论，设置状态检查。
 - `src/diff.js`：解析 patch，得到新增行、可以评论的行、新增块和删除的行；`parseHunks` 给「改动对照」拆出改动块。
-- `src/language.js`：支持的语言（zh_CN、en_US）。语言在 `.env` 中用 `language` 设置，`prepare` 把它写进 `pr.json`。
+- `src/language.js`：语言的设置。语言在 `.env` 中用 `language` 设置（格式“语言_地区”），`prepare` 把它写进 `pr.json`。提示词只有中文和英文两份，AI 按设置的语言写。
+- `src/translate.js`：没有内置界面文字的语言，由 AI 翻译 `template/i18n.js` 中的英文界面文字，检查结构以后缓存在 `.review/_ui/`。
 - `src/classify.js`：按规则给文件分级（auto、test、skim、entry、detail）。仓库的规则和默认规则合并。默认规则把样式文件和界面文字文件归到 skim。
 - `src/prepare.js`：写出上下文包：`pr.json`、`src/`、`context.md`、`instructions.md`、`schema.json`。
 - `src/analyze.js`：路线 1 的 Claude API 调用。

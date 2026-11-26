@@ -5,7 +5,8 @@ import { parsePrUrl, fetchPr, fetchContent } from './github.js';
 import { parsePatch } from './diff.js';
 import { classify, mergeRules } from './classify.js';
 import { FLOWS_SCHEMA } from './schema.js';
-import { LANGUAGES, normalizeLang } from './language.js';
+import { langInfo } from './language.js';
+import { translateUi } from './translate.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -55,6 +56,15 @@ export async function prepare(url, { lang = 'zh_CN', rulesPath, outRoot = '.revi
   fs.writeFileSync(path.join(dir, 'schema.json'), JSON.stringify(FLOWS_SCHEMA, null, 2));
   fs.writeFileSync(path.join(dir, 'instructions.md'), instructions(lang));
   fs.writeFileSync(path.join(dir, 'context.md'), context(meta, dir));
+  // 界面文字没有现成翻译时，让 AI 翻译一次并缓存。翻译失败不影响 prepare。
+  // If the interface text has no built-in translation, let the AI translate it once and cache it. A failure does not stop prepare.
+  if (!langInfo(lang).builtinUi) {
+    try {
+      await translateUi(lang, { cacheDir: path.join(path.dirname(dir), '_ui') });
+    } catch (e) {
+      console.log(`界面文字没有翻译成 ${lang}，页面先用默认的界面文字：${e.message}`);
+    }
+  }
   return dir;
 }
 
@@ -73,8 +83,11 @@ async function loadRules(ref, sha, rulesPath) {
  * The writing instructions. The API route uses them as the system prompt. The Claude Code route reads this file.
  */
 export function instructions(lang) {
-  const file = `instructions.${LANGUAGES[normalizeLang(lang)].file}.md`;
-  return fs.readFileSync(path.join(ROOT, 'prompts', file), 'utf8');
+  const { file, name } = langInfo(lang);
+  const text = fs.readFileSync(path.join(ROOT, 'prompts', `instructions.${file}.md`), 'utf8');
+  // 写作要求只有中文和英文两份。最后一行告诉 AI 用哪个语言写。
+  // The writing instructions exist only in Chinese and English. The last line tells the AI which language to write in.
+  return `${text.trimEnd()}\n\n${file === 'zh' ? `全部文字用${name}写。` : `Write all text in ${name}.`}\n`;
 }
 
 // 给代码加行号，标出新增行和删除行。context.md 用这个格式。
@@ -136,7 +149,7 @@ const CONTEXT_TEXT = {
  * The context for the AI: the PR description, the file tiers, and the code with line numbers.
  */
 export function context(meta, dir) {
-  const text = CONTEXT_TEXT[LANGUAGES[normalizeLang(meta.lang)].file];
+  const text = CONTEXT_TEXT[langInfo(meta.lang).file];
   const parts = [];
   parts.push(`# PR\n\n${meta.url}\n\n${text.title}${meta.title}\n\n${meta.body.trim()}\n`);
   parts.push(text.files);

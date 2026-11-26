@@ -9,7 +9,7 @@ import { classify, globToRegex, mergeRules } from '../src/classify.js';
 import { fixStep, coverage, buildPage, renderHtml } from '../src/build.js';
 import { parsePrUrl } from '../src/github.js';
 import { serve } from '../src/server.js';
-import { resolveLanguage, normalizeLang } from '../src/language.js';
+import { resolveLanguage, normalizeLang, langInfo } from '../src/language.js';
 import { instructions, context } from '../src/prepare.js';
 
 const PATCH = `@@ -1,3 +1,5 @@
@@ -143,7 +143,7 @@ test('renderHtml 把样式和脚本内联，输出单个文件', () => {
   const html = renderHtml(fixture('def f():\n    return 1\n'));
   assert.ok(!/<link[^>]*href/i.test(html));
   assert.ok(!/<script[^>]*src/i.test(html));
-  assert.ok(html.includes('const T = ZH ?'));
+  assert.ok(html.includes('const UI = {'));
   assert.ok(html.includes('loadComments();'));
 });
 
@@ -209,8 +209,10 @@ test('resolveLanguage 读 language 的值', () => {
   assert.equal(resolveLanguage(undefined), 'zh_CN');
   assert.equal(resolveLanguage(''), 'zh_CN');
   assert.equal(resolveLanguage('en_US'), 'en_US');
-  assert.throws(() => resolveLanguage('zh_TW'), /zh_TW 还不支持/);
-  assert.throws(() => resolveLanguage('fr_FR'), /只能是 zh_CN 或 en_US/);
+  assert.equal(resolveLanguage('zh_TW'), 'zh_TW');
+  assert.equal(resolveLanguage('ja_JP'), 'ja_JP');
+  assert.throws(() => resolveLanguage('fr'), /语言_地区/);
+  assert.throws(() => resolveLanguage('zh-TW'), /语言_地区/);
 });
 
 test('旧的 lang 值按新的值处理', () => {
@@ -245,4 +247,36 @@ test('renderHtml 转义代码审查中的 HTML', () => {
     findings: [{ id: 'c1', title: '</script><b>x', verdict: 'keep', critique: null, snippet: [], step: null }] };
   const html = renderHtml(page);
   assert.ok(!html.includes('</script><b>x'));
+});
+
+test('langInfo 给出提示词文件、html lang 和语言名', () => {
+  assert.deepEqual(langInfo('zh_TW'), { file: 'zh', html: 'zh-TW', name: '繁體中文（台灣用語）', builtinUi: false });
+  assert.deepEqual(langInfo('zh_CN'), { file: 'zh', html: 'zh-CN', name: '简体中文', builtinUi: true });
+  assert.deepEqual(langInfo('fr_FR'), { file: 'en', html: 'fr-FR', name: 'fr_FR', builtinUi: false });
+});
+
+test('instructions 要求 AI 用设置的语言写', () => {
+  assert.ok(instructions('zh_TW').trim().endsWith('全部文字用繁體中文（台灣用語）写。'));
+  assert.ok(instructions('zh_TW').startsWith(fs.readFileSync(new URL('../prompts/instructions.zh.md', import.meta.url), 'utf8').slice(0, 20)));
+  assert.ok(instructions('ja_JP').includes('Write all text in 日本語.'));
+});
+
+test('没有翻译时，zh_TW 的页面用简体界面', () => {
+  const page = fixture('def f():\n    return 1\n', (dir) => {
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
+    fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({ ...meta, lang: 'zh_TW' }));
+  });
+  assert.equal(page.lang, 'zh_TW');
+  assert.equal(page.htmlLang, 'zh-TW');
+  assert.equal(page.uiText, null);
+});
+
+test('renderHtml 把界面翻译内联在 i18n.js 前面', () => {
+  const page = fixture('def f():\n    return 1\n');
+  page.uiText = "{ tour: '審核導覽 </script>' }";
+  const html = renderHtml(page);
+  assert.ok(html.indexOf('const UI_T = {') < html.indexOf('const UI = {'));
+  assert.ok(!html.includes('審核導覽 </script>'));
+  assert.ok(!/<script[^>]*src/i.test(html));
+  assert.ok(!html.includes('"uiText"'));
 });

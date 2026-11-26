@@ -22,7 +22,7 @@ const HELP = `用法：
 环境变量（可以写在 .env 中）：
   ANTHROPIC_API_KEY      Claude API key。设为 null 时，AI 这一步交给 Claude Code
   EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5
-  language               语言：zh_CN 或 en_US，默认 zh_CN。整个流程都用这个语言`;
+  language               语言，格式“语言_地区”，例如 zh_CN、zh_TW、en_US，默认 zh_CN。整个流程都用这个语言`;
 
 // 把命令行参数拆成位置参数 _ 和选项。--x 后面有值时，x 取这个值。--x 后面没有值时，x 为 true。
 // Split the arguments into positional arguments (_) and options. If a value follows --x, x gets that value. If no value follows --x, x is true.
@@ -97,8 +97,8 @@ async function main() {
   loadEnv();
   const args = parseArgs(process.argv.slice(2));
   const [cmd, target] = args._;
-  // 语言只在 .env 中设置。值不支持时，任何命令都在这里停止。
-  // The language is set only in .env. If the value is not supported, every command stops here.
+  // 语言只在 .env 中设置。格式不对时，任何命令都在这里停止。
+  // The language is set only in .env. If the format is wrong, every command stops here.
   const lang = resolveLanguage(process.env.language);
 
   if (cmd === 'prepare') {

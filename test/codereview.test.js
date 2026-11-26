@@ -254,3 +254,11 @@ test('子进程不读 stdin 就退出时，不会让进程崩溃', async () => {
   const out = await runCommand('sh', ['-c', 'echo hi; exit 1'], { input: 'x'.repeat(300000) });
   assert.equal(out, 'hi\n');
 });
+
+test('格式说明要求用设置的语言写，第 1 轮仍然不提第 2 轮', () => {
+  const msg = round1Message(readPrompt(1, 'zh_TW'), '## a.js\n\ncode', 'zh_TW');
+  assert.ok(msg.startsWith('对代码变更进行全面审查'));
+  assert.ok(msg.includes('全部文字用繁體中文（台灣用語）写。'));
+  assert.ok(!/第 ?2 ?轮|第二轮|质疑|批判/.test(msg));
+  assert.ok(round2Message(readPrompt(2, 'ja_JP'), 'ja_JP').includes('Write all text in 日本語.'));
+});

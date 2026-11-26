@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { obj, str } from './schema.js';
-import { LANGUAGES, normalizeLang } from './language.js';
+import { LANGUAGES, langInfo, normalizeLang } from './language.js';
 import { hasApiKey, DEFAULT_MODEL } from './analyze.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -57,11 +57,11 @@ export const CRITIQUE_SCHEMA = obj({
   summary: str,
 });
 
-// 每一轮附在 prompt 后面的格式说明。第 1 轮的说明不能提到第 2 轮。
-// The format notes after the prompt of each round. The notes of round 1 must not mention round 2.
+// 每一轮附在 prompt 后面的格式说明，参数是语言名。第 1 轮的说明不能提到第 2 轮。
+// The format notes after the prompt of each round. The argument is the language name. The notes of round 1 must not mention round 2.
 const FORMAT = {
   zh: {
-    1: `# 输出格式
+    1: (name) => `# 输出格式
 
 只输出一个 JSON 对象，不输出其他文字。JSON 的格式由 schema 规定。
 - findings 中每一项是一个问题。没有问题时，findings 是空数组。
@@ -72,10 +72,10 @@ const FORMAT = {
 - category 选一个最接近的类别：bug（Bug 和边界情况）、concurrency（线程安全与竞态条件）、null-error（空值安全与错误处理）、resource-perf（资源泄漏或性能问题）、pattern（既有模式）、naming（命名规范）、maintainability（可维护性）、security（安全漏洞）、architecture（架构）、breaking（破坏性变更）。
 - reason 写理由。fix 写修复建议。
 - thoughts 写这些字段放不下的想法。没有时写空字符串。
-- 全部文字用简体中文写。
+- 全部文字用${name}写。
 
 # 代码变更`,
-    2: `# 输出格式
+    2: (name) => `# 输出格式
 
 只输出一个 JSON 对象，不输出其他文字。JSON 的格式由 schema 规定。
 - verdicts 中每一项对应上面的一个问题，用 id 对应。每个问题都要有一项。
@@ -87,10 +87,10 @@ const FORMAT = {
 - correction：理由或修复建议不准确时，写出更正后的内容。没有时写空字符串。
 - summary 用一段话总结整份审查。
 - 只判断上面的问题，不补充新问题。
-- 全部文字用简体中文写。`,
+- 全部文字用${name}写。`,
   },
   en: {
-    1: `# Output format
+    1: (name) => `# Output format
 
 Output only one JSON object and no other text. The schema sets the JSON format.
 - Each item in findings is one issue. If there are no issues, findings is an empty array.
@@ -101,10 +101,10 @@ Output only one JSON object and no other text. The schema sets the JSON format.
 - category is the nearest category: bug (bugs and edge cases), concurrency (thread safety and race conditions), null-error (null safety and error handling), resource-perf (resource leaks or performance), pattern (existing patterns), naming (naming conventions), maintainability, security (security vulnerabilities), architecture, breaking (breaking changes).
 - reason gives the reason. fix gives the fix suggestion.
 - thoughts holds any thoughts that do not fit in these fields. If there are none, use an empty string.
-- Write all text in English.
+- Write all text in ${name}.
 
 # Code changes`,
-    2: `# Output format
+    2: (name) => `# Output format
 
 Output only one JSON object and no other text. The schema sets the JSON format.
 - Each item in verdicts matches one issue above by id. Every issue must have one item.
@@ -116,7 +116,7 @@ Output only one JSON object and no other text. The schema sets the JSON format.
 - correction: if the reason or the fix suggestion is not accurate, write the corrected text. Otherwise use an empty string.
 - summary is one paragraph about the full review.
 - Judge only the issues above. Do not add new issues.
-- Write all text in English.`,
+- Write all text in ${name}.`,
   },
 };
 
@@ -127,7 +127,7 @@ const HIDDEN_NOTE = {
   en: 'The changes of this file are not part of this review.',
 };
 
-const fileOf = (lang) => LANGUAGES[normalizeLang(lang)].file;
+const fileOf = (lang) => langInfo(lang).file;
 
 /**
  * 读一轮的 prompt。round 是 1 或 2。
@@ -170,7 +170,7 @@ export function hidePrompt(contextText, prompt2, lang = 'zh_CN') {
  * The message of round 1: the first prompt, the format notes, and the code changes.
  */
 export function round1Message(prompt1, contextText, lang) {
-  return `${prompt1.trim()}\n\n${FORMAT[fileOf(lang)][1]}\n\n${contextText}`;
+  return `${prompt1.trim()}\n\n${FORMAT[fileOf(lang)][1](langInfo(lang).name)}\n\n${contextText}`;
 }
 
 /**
@@ -178,7 +178,7 @@ export function round1Message(prompt1, contextText, lang) {
  * The message of round 2: the second prompt and the format notes.
  */
 export function round2Message(prompt2, lang) {
-  return `${prompt2.trim()}\n\n${FORMAT[fileOf(lang)][2]}`;
+  return `${prompt2.trim()}\n\n${FORMAT[fileOf(lang)][2](langInfo(lang).name)}`;
 }
 
 // ---------- backend ----------
