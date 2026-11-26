@@ -80,7 +80,7 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 
 两轮的完整输入保存在 `<dir>/codereview/round1-input.md` 和 `round2-input.md` 中，可以打开检查。
 
-`codereview` 失败时，不影响其他步骤，页面不显示这一节。`codereview.json` 记下 PR 的 head。作者推了新 commit、重新运行 `prepare` 以后，旧的结果标为过期，页面不使用它。
+`codereview` 失败时，不影响其他步骤，页面不显示这一节。`codereview.json` 记下 PR 的 head 和语言。作者推了新 commit，或者在 `.env` 中改了语言，然后重新运行 `prepare` 以后，旧的结果标为过期，页面不使用它。
 
 ## 评论和状态检查
 

@@ -186,7 +186,7 @@
 
 ### 5. `render`：合并两轮的结果
 
-`buildPage` 读 `<dir>/codereview.json`。文件不存在时，页面没有这一节。文件中的 `headSha` 和 `pr.json` 的 `headSha` 不同时，页面不使用这个文件，只显示一行：“代码审查的结果已经过期。请重新运行 codereview。”`render` 的输出中也打印这一句。
+`buildPage` 读 `<dir>/codereview.json`。文件不存在时，页面没有这一节。文件中的 `headSha` 或 `lang` 和 `pr.json` 的不同时，页面不使用这个文件，只显示一行：“代码审查的结果已经过期。请重新运行 codereview。”`render` 的输出中也打印这一句。
 
 1. 用 `id` 把每个问题和它的结论合在一起。没有结论的问题按「存疑」处理，并标为“第 2 轮没有给结论”。
 2. 用 `code` 校正行号，方法和 `fixStep` 用 anchor 校正步骤相同。找不到 `code` 时，保留 AI 给的行号，并标为“行号没有校正”。文件不在 PR 中时，标为“PR 中没有这个文件”，这个问题没有代码片段。

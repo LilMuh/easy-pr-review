@@ -216,10 +216,10 @@ export function apiBackend({ model = process.env.EASY_PR_REVIEW_MODEL || DEFAULT
 }
 
 /**
- * cli 路线用的模型。默认模型（Opus 5.5 1M）的安全分类器会拦截代码审查的请求，Sonnet 能通过。
- * The model of the cli route. The safety classifier of the default model (Opus 5.5 1M) blocks the review request. Sonnet passes.
+ * cli 路线用的模型。实测中，默认模型（Opus 5.5 1M）拦截了 PR #2 的审查请求，Opus 4.8 不拦截。
+ * The model of the cli route. In a test, the default model (Opus 5.5 1M) blocked the review request of PR #2. Opus 4.8 does not.
  */
-export const CLI_MODEL = 'claude-sonnet-5';
+export const CLI_MODEL = 'claude-opus-4-8';
 
 /**
  * 拼出 claude -p 的参数。有 sessionId 时开始新会话，有 resume 时接着这个会话。
@@ -341,7 +341,7 @@ export async function codeReview(dir, { backend = pickBackend(), prompts = readP
       fs.writeFileSync(inputs[1], message2);
       critique = await backend.next(message2, CRITIQUE_SCHEMA);
     }
-    const doc = { route: backend.route, model: backend.model, createdAt: new Date().toISOString(), headSha: meta.headSha, hidden, review, critique };
+    const doc = { route: backend.route, model: backend.model, createdAt: new Date().toISOString(), headSha: meta.headSha, lang, hidden, review, critique };
     fs.writeFileSync(out, JSON.stringify(doc, null, 2));
 
     // 没有结论的问题按存疑统计。

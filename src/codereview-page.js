@@ -1,4 +1,5 @@
 import { fixStep } from './build.js';
+import { normalizeLang } from './language.js';
 
 /**
  * 代码片段在问题所在行前后各显示这么多行。
@@ -17,9 +18,9 @@ const SEVERITY_ORDER = { high: 0, medium: 1, low: 2 };
  */
 export function codeReviewPage(doc, meta, sources, flows) {
   if (!doc) return null;
-  // 作者推了新 commit 以后，行号和代码都可能变了，所以不使用旧结果。
-  // After a new commit, the line numbers and the code can change, so do not use old results.
-  if (doc.headSha !== meta.headSha) return { stale: true };
+  // 作者推了新 commit，或者 .env 换了语言并重新运行了 prepare，旧结果都不能用。
+  // After a new commit, or after a new language in .env and a new prepare, the old results cannot be used.
+  if (doc.headSha !== meta.headSha || normalizeLang(doc.lang) !== normalizeLang(meta.lang)) return { stale: true };
 
   // 同一个 id 有几个结论时，只用第一个。
   // If one id has more than one verdict, use only the first.

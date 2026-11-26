@@ -57,8 +57,8 @@ test('cliArgs 第 1 轮不给工具，第 2 轮接着同一个会话', () => {
 
 test('cli 路线用 CLI_MODEL 指定的模型', () => {
   const a = cliArgs({ sessionId: 'x', schema: REVIEW_SCHEMA, model: CLI_MODEL });
-  assert.equal(a[a.indexOf('--model') + 1], 'claude-sonnet-5');
-  assert.equal(cliBackend({ run: async () => CLI_OUT }).model, 'claude-sonnet-5');
+  assert.equal(a[a.indexOf('--model') + 1], 'claude-opus-4-8');
+  assert.equal(cliBackend({ run: async () => CLI_OUT }).model, 'claude-opus-4-8');
 });
 
 test('parseCliOutput 取出 structured_output，出错时抛出', () => {
@@ -137,6 +137,7 @@ test('codeReview 先发第一段，再在同一个对话中发第二段', async 
   assert.equal(fs.readFileSync(path.join(dir, 'codereview/round2-input.md'), 'utf8'), log[1][1]);
   const out = JSON.parse(fs.readFileSync(path.join(dir, 'codereview.json'), 'utf8'));
   assert.equal(out.headSha, 'abc1234');
+  assert.equal(out.lang, 'zh_CN');
   assert.deepEqual(out.hidden, []);
   assert.deepEqual(out.critique, CRITIQUE_1);
   // c2 没有结论，按存疑统计
@@ -212,6 +213,10 @@ test('codeReviewPage 用 code 校正行号，并找出覆盖这一行的步骤',
 
 test('codeReviewPage 处理过期、缺文件和重复的结论', () => {
   assert.deepEqual(codeReviewPage({ ...DOC, headSha: 'old' }, META, SOURCES, FLOWS), { stale: true });
+  // 改了语言并重新 prepare 以后，旧结果也过期
+  // After a new language and a new prepare, the old results are also stale
+  assert.deepEqual(codeReviewPage({ ...DOC, lang: 'en_US' }, { ...META, lang: 'zh_CN' }, SOURCES, FLOWS), { stale: true });
+  assert.notDeepEqual(codeReviewPage({ ...DOC, lang: 'zh_CN' }, { ...META, lang: 'zh' }, SOURCES, FLOWS), { stale: true });
   assert.equal(codeReviewPage(null, META, SOURCES, FLOWS), null);
   const doc = {
     ...DOC,
