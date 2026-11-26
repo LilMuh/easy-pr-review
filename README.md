@@ -14,6 +14,7 @@ AI 写代码很快。作者常常不看代码就提交 PR。easy-pr-review 把�
 - 覆盖检查把新增的代码按空行分段，确认每一段都在某一步中。漏掉的段会列在页面上。
 - 鼠标移到代码行上，点行首的 + 可以添加评论，也可以写建议修改，用法和 GitHub 相同。删除的行也可以评论。
 - 每一项看完后勾「已看」。全部看完后，可以让 PR 上的状态检查通过。
+- 「代码审查」一节由 AI 分两轮生成：第 1 轮列出问题，第 2 轮在同一个对话中逐条质疑并纠正第 1 轮。成立的问题排在前面，被否掉的问题排在最后。每个问题可以跳到对应的步骤，也可以填进评论框发到 GitHub。这一节不计入审查进度。
 - 页面有浅色和深色两种外观，颜色和 GitHub 相同。默认跟随系统设置，也可以在页头切换。
 
 示例：[`examples/pr-2/`](examples/pr-2/) 中是这个仓库的 PR #2 的审核导览，由路线 2（Claude Code）生成。PR #2 修改了已有的代码，是这个工具的典型使用场景。下载其中的 `review.html`，用浏览器打开即可。`flows.json` 是生成审核页用的数据。
@@ -65,8 +66,21 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 | `review <PR链接> [--serve] [--status]` | 一键完成全部步骤。没有 API key 时，在 prepare 之后停下来 |
 | `prepare <PR链接> [--rules 文件]` | 拉取 PR，给文件分级，写出上下文包 `.review/<owner>-<repo>-<n>/` |
 | `analyze <dir>` | 调用 Claude API，写出 `<dir>/flows.json` |
+| `codereview <dir>` | 两轮代码审查，写出 `<dir>/codereview.json` |
 | `render <dir> [--flows 文件] [--out 文件]` | 校正行号，做覆盖检查，写出 `<dir>/review.html` |
 | `serve <dir> [--port 4173] [--status]` | 在本地打开审核页 |
+
+## 代码审查怎样保证第 1 轮看不到第二段 prompt
+
+同一次模型调用中，没有办法让模型只看到两段中的一段。所以 `codereview` 命令分两次发出，在同一个对话中进行：
+
+1. 第 1 轮的消息只有第一段 prompt、输出格式说明和 `context.md`。`context.md` 中含有第二段 prompt 原文的文件段落被换成一行说明，页面列出这些文件。
+2. 第 1 轮返回以后，命令把第二段 prompt 作为下一条消息发出。
+3. 有 API key 时，命令调用两次 Claude API，第 2 次请求带上第 1 轮的问答。没有 API key 时，命令用 `claude -p` 运行一个新会话：不给工具，在空的临时目录中运行，第 2 轮用 `--resume` 接着同一个会话。
+
+两轮的完整输入保存在 `<dir>/codereview/round1-input.md` 和 `round2-input.md` 中，可以打开检查。
+
+`codereview` 失败时，不影响其他步骤，页面不显示这一节。`codereview.json` 记下 PR 的 head。作者推了新 commit、重新运行 `prepare` 以后，旧的结果标为过期，页面不使用它。
 
 ## 评论和状态检查
 

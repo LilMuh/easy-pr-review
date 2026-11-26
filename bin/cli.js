@@ -7,6 +7,7 @@ import { analyze, hasApiKey } from '../src/analyze.js';
 import { buildPage, renderHtml } from '../src/build.js';
 import { serve } from '../src/server.js';
 import { resolveLanguage } from '../src/language.js';
+import { codeReview } from '../src/codereview.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -14,6 +15,7 @@ const HELP = `用法：
   easy-pr-review review <PR链接> [--serve] [--status]                 一键：准备、分析、生成
   easy-pr-review prepare <PR链接> [--rules 规则文件]                   拉取 PR，写出上下文包
   easy-pr-review analyze <上下文包目录>                                 调用 Claude API，写出 flows.json
+  easy-pr-review codereview <上下文包目录>                              两轮代码审查，写出 codereview.json
   easy-pr-review render <上下文包目录> [--flows 文件] [--out 文件]       覆盖检查，生成审核页
   easy-pr-review serve <上下文包目录> [--port 4173] [--status]           在本地打开审核页，评论同步到 GitHub
 
@@ -71,6 +73,16 @@ function render(dir, { flows, out } = {}) {
 
 // serve 命令：启动本地服务，然后打印审核页的地址。
 // The serve command: start the local server, then print the address of the review page.
+// codereview 命令：运行两轮代码审查，然后打印结果的数量和两个输入文件。
+// The codereview command: run the two review rounds, then print the counts and the two input files.
+async function runCodeReview(dir) {
+  console.log('正在运行代码审查（两轮）。这一步可能需要几分钟。');
+  const r = await codeReview(dir);
+  console.log(`代码审查：${r.findings} 个问题。成立 ${r.keep}，存疑 ${r.doubt}，不成立 ${r.reject}。`);
+  console.log(`第 1 轮的输入：${r.inputs[0]}`);
+  if (r.findings) console.log(`第 2 轮的输入：${r.inputs[1]}`);
+}
+
 async function startServer(dir, args) {
   const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
   const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
@@ -94,6 +106,8 @@ async function main() {
   } else if (cmd === 'analyze') {
     const { usage, model } = await analyze(target);
     console.log(`flows.json 已经写出。模型 ${model}，输入 ${usage.input_tokens} tokens，输出 ${usage.output_tokens} tokens。`);
+  } else if (cmd === 'codereview') {
+    await runCodeReview(target);
   } else if (cmd === 'render') {
     const { problems, page } = render(target, { flows: args.flows, out: args.out });
     // 有问题或覆盖检查没有通过时，退出码是 2。脚本用退出码判断结果。
@@ -113,6 +127,13 @@ async function main() {
     }
     console.log('正在调用 Claude 生成流程。这一步可能需要几分钟。');
     await analyze(dir);
+    // 代码审查不是必须的步骤。它失败时，打印原因，然后照样生成审核页。
+    // The code review is not a required step. If it fails, print the reason and still write the review page.
+    try {
+      await runCodeReview(dir);
+    } catch (e) {
+      console.log(`代码审查没有完成：${e.message}`);
+    }
     render(dir);
     if (args.serve) await startServer(dir, args);
   } else {

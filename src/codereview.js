@@ -284,3 +284,49 @@ export function cliBackend({ run = runClaude } = {}) {
 export function pickBackend() {
   return hasApiKey() ? apiBackend() : cliBackend();
 }
+
+// ---------- 运行两轮 / Run the two rounds ----------
+
+/**
+ * 运行两轮代码审查，写出 codereview.json。返回问题数和成立、存疑、不成立的数量。
+ * Run the two review rounds and write codereview.json. Return the number of issues and the keep, doubt, and reject counts.
+ */
+export async function codeReview(dir, { backend = pickBackend(), prompts = readPrompt } = {}) {
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
+  const lang = normalizeLang(meta.lang);
+  const out = path.join(dir, 'codereview.json');
+  const inputs = [path.join(dir, 'codereview', 'round1-input.md'), path.join(dir, 'codereview', 'round2-input.md')];
+  // 先删除上一次的结果。这一次失败时，页面不会显示过期的结果。
+  // Delete the results of the last run first. If this run fails, the page does not show old results.
+  for (const file of [out, inputs[1]]) fs.rmSync(file, { force: true });
+  fs.mkdirSync(path.dirname(inputs[0]), { recursive: true });
+
+  // 代码先读第二段 prompt，只用来过滤 context.md。第 1 轮的消息中没有它。
+  // The code reads the second prompt first, only to filter context.md. The round 1 message does not contain it.
+  const prompt2 = prompts(2, lang);
+  const { text, hidden } = hidePrompt(fs.readFileSync(path.join(dir, 'context.md'), 'utf8'), prompt2, lang);
+  const message1 = round1Message(prompts(1, lang), text, lang);
+  fs.writeFileSync(inputs[0], message1);
+
+  try {
+    const review = await backend.first(message1, REVIEW_SCHEMA);
+    let critique = { verdicts: [], summary: '' };
+    // 第 1 轮没有问题时，第 2 轮没有可以判断的内容，所以不运行。
+    // If round 1 has no issues, round 2 has nothing to judge, so it does not run.
+    if (review.findings.length) {
+      const message2 = round2Message(prompt2, lang);
+      fs.writeFileSync(inputs[1], message2);
+      critique = await backend.next(message2, CRITIQUE_SCHEMA);
+    }
+    const doc = { route: backend.route, model: backend.model, createdAt: new Date().toISOString(), headSha: meta.headSha, hidden, review, critique };
+    fs.writeFileSync(out, JSON.stringify(doc, null, 2));
+
+    // 没有结论的问题按存疑统计。
+    // An issue without a verdict counts as doubt.
+    const verdicts = new Map(critique.verdicts.map((v) => [v.id, v.verdict]));
+    const count = (kind) => review.findings.filter((f) => (verdicts.get(f.id) || 'doubt') === kind).length;
+    return { findings: review.findings.length, keep: count('keep'), doubt: count('doubt'), reject: count('reject'), inputs };
+  } finally {
+    await backend.close();
+  }
+}

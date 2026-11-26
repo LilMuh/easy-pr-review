@@ -14,9 +14,10 @@ easy-pr-review 从 PR 链接生成审核导览。审核导览是一个 HTML 页�
 ```bash
 npm install
 npm test                                   # 单元测试
-node bin/cli.js review <PR链接>             # 一键：prepare、analyze、render
+node bin/cli.js review <PR链接>             # 一键：prepare、analyze、codereview、render
 node bin/cli.js prepare <PR链接>            # 写出上下文包 .review/<owner>-<repo>-<n>/
 node bin/cli.js analyze <dir>              # 调用 Claude API，写出 flows.json
+node bin/cli.js codereview <dir>           # 两轮代码审查，写出 codereview.json
 node bin/cli.js render <dir>               # 覆盖检查，写出 review.html
 node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发到 GitHub
 ```
@@ -37,7 +38,9 @@ node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发�
   - `review.css`：样式。归到 skim。
   - `i18n.js`：中英文界面文字 `T`。归到 skim。
   - `review.js`：页面逻辑。归到 detail。
-- `prompts/`：写作要求，中文和英文各一份。
+- `src/codereview.js`：两轮代码审查。第 1 轮按 `prompts/code-review-1.*.md` 审查，第 2 轮在同一个对话中按 `prompts/code-review-2.*.md` 纠正第 1 轮。有 API key 时用 API，没有时用 `claude -p`。
+- `prompts/`：写作要求和代码审查的两段 prompt，中文和英文各一份。
+- 主会话不读 `prompts/code-review-*.md`，也不自己做代码审查。第 1 轮不能看到第二段 prompt，所以两轮只由 `codereview` 命令运行。
 
 ## 约定
 

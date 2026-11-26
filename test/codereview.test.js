@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend } from '../src/codereview.js';
+import os from 'node:os';
+import path from 'node:path';
+import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend, codeReview } from '../src/codereview.js';
 
 test('中文 prompt 是用户给的原文', () => {
   assert.ok(readPrompt(1, 'zh_CN').startsWith('对代码变更进行全面审查，重点关注：'));
@@ -92,4 +94,73 @@ test('apiBackend 第 2 次请求带上第 1 轮的问答', async () => {
   assert.deepEqual(sent[1].messages.map((m) => m.role), ['user', 'assistant', 'user']);
   assert.equal(sent[1].messages[2].content, 'M2');
   assert.deepEqual(sent[1].output_config.format.schema, CRITIQUE_SCHEMA);
+});
+
+// 带 pr.json 和 context.md 的临时上下文包。
+// A temporary context package with pr.json and context.md.
+function crFixture(contextText) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-cr-test-'));
+  fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({ headSha: 'abc1234', lang: 'zh_CN', files: [] }));
+  fs.writeFileSync(path.join(dir, 'context.md'), contextText);
+  return dir;
+}
+
+// 假的 backend：按顺序记下每一次调用。
+// A fake backend that logs each call in order.
+function fakeBackend(review, critique, log = []) {
+  return { route: 'api', model: 'm',
+    first: async (m) => { log.push(['first', m]); return review; },
+    next: async (m) => { log.push(['next', m]); return critique; },
+    close: async () => { log.push(['close']); } };
+}
+
+const FINDING = { file: 'a.js', line: 1, code: 'const a = 1;', severity: 'high', category: 'bug', title: 't', reason: 'r', fix: 'f', thoughts: '' };
+const REVIEW_1 = { findings: [{ ...FINDING, id: 'c1' }, { ...FINDING, id: 'c2' }] };
+const CRITIQUE_1 = { verdicts: [{ id: 'c1', real: 'yes', accurate: 'yes', worth: 'yes', verdict: 'keep', reason: 'r', correction: '' }], summary: 's' };
+
+test('codeReview 先发第一段，再在同一个对话中发第二段', async () => {
+  const log = [];
+  const dir = crFixture('## a.js\n\nconst a = 1;\n');
+  const res = await codeReview(dir, { backend: fakeBackend(REVIEW_1, CRITIQUE_1, log) });
+  assert.deepEqual(log.map((x) => x[0]), ['first', 'next', 'close']);
+  const p2 = readPrompt(2, 'zh_CN');
+  for (const line of p2.split('\n').map((l) => l.trim()).filter(Boolean)) assert.ok(!log[0][1].includes(line), line);
+  assert.ok(log[1][1].startsWith(p2.trim().split('\n')[0]));
+  assert.equal(fs.readFileSync(path.join(dir, 'codereview/round1-input.md'), 'utf8'), log[0][1]);
+  assert.equal(fs.readFileSync(path.join(dir, 'codereview/round2-input.md'), 'utf8'), log[1][1]);
+  const out = JSON.parse(fs.readFileSync(path.join(dir, 'codereview.json'), 'utf8'));
+  assert.equal(out.headSha, 'abc1234');
+  assert.deepEqual(out.hidden, []);
+  assert.deepEqual(out.critique, CRITIQUE_1);
+  // c2 没有结论，按存疑统计
+  // c2 has no verdict, so it counts as doubt
+  assert.deepEqual([res.findings, res.keep, res.doubt, res.reject], [2, 1, 1, 0]);
+});
+
+test('codeReview 从第 1 轮的输入中去掉含有第二段 prompt 的文件', async () => {
+  const log = [];
+  const line = readPrompt(2, 'zh_CN').split('\n').find((l) => l.trim().length >= 8);
+  const dir = crFixture(`## a.js\n\nx\n\n## prompts/code-review-2.zh.md\n\n+${line}\n`);
+  await codeReview(dir, { backend: fakeBackend({ findings: [] }, null, log) });
+  assert.ok(!log[0][1].includes(line));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'codereview.json'), 'utf8')).hidden, ['prompts/code-review-2.zh.md']);
+});
+
+test('第 1 轮没有问题时不运行第 2 轮', async () => {
+  const log = [];
+  const dir = crFixture('## a.js\n\nx\n');
+  await codeReview(dir, { backend: fakeBackend({ findings: [] }, null, log) });
+  assert.deepEqual(log.map((x) => x[0]), ['first', 'close']);
+  assert.ok(!fs.existsSync(path.join(dir, 'codereview/round2-input.md')));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'codereview.json'), 'utf8')).critique, { verdicts: [], summary: '' });
+});
+
+test('codeReview 失败时删除旧结果，不写新结果', async () => {
+  const log = [];
+  const dir = crFixture('## a.js\n\nx\n');
+  fs.writeFileSync(path.join(dir, 'codereview.json'), '{}');
+  const be = { ...fakeBackend(null, null, log), first: async () => { throw new Error('boom'); } };
+  await assert.rejects(codeReview(dir, { backend: be }), /boom/);
+  assert.ok(!fs.existsSync(path.join(dir, 'codereview.json')));
+  assert.deepEqual(log.map((x) => x[0]), ['close']);
 });
