@@ -72,8 +72,6 @@ function render(dir, { flows, out } = {}) {
   return { page, problems };
 }
 
-// serve 命令：启动本地服务，然后打印审核页的地址。
-// The serve command: start the local server, then print the address of the review page.
 // codereview 命令：运行两轮代码审查，然后打印结果的数量和两个输入文件。
 // The codereview command: run the two review rounds, then print the counts and the two input files.
 async function runCodeReview(dir) {
@@ -84,6 +82,8 @@ async function runCodeReview(dir) {
   if (r.findings) console.log(`第 2 轮的输入：${r.inputs[1]}`);
 }
 
+// serve 命令：启动本地服务，然后打印审核页的地址。
+// The serve command: start the local server, then print the address of the review page.
 async function startServer(dir, args) {
   const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
   const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
