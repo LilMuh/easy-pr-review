@@ -262,3 +262,66 @@ test('格式说明要求用设置的语言写，第 1 轮仍然不提第 2 轮',
   assert.ok(!/第 ?2 ?轮|第二轮|质疑|批判/.test(msg));
   assert.ok(round2Message(readPrompt(2, 'ja_JP'), 'ja_JP').includes('Write all text in 日本語.'));
 });
+
+test('结论的 id 重复时，命令行的数量也只用第一个结论', async () => {
+  const dir = crFixture('## a.js\n\nx\n');
+  const critique = { verdicts: [{ ...CRITIQUE_1.verdicts[0] }, { ...CRITIQUE_1.verdicts[0], verdict: 'reject' }], summary: '' };
+  const res = await codeReview(dir, { backend: fakeBackend(REVIEW_1, critique) });
+  assert.deepEqual([res.keep, res.doubt, res.reject], [1, 1, 0]);
+});
+
+test('en_US 时 codeReview 读英文 prompt，cli 的系统提示写明项目语言优先', async () => {
+  const log = [];
+  const dir = crFixture('## a.js\n\nx\n');
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({ ...meta, lang: 'en_US' }));
+  await codeReview(dir, { backend: fakeBackend({ findings: [] }, null, log) });
+  assert.ok(log[0][1].startsWith('Do a complete review of the code changes.'));
+  const args = cliArgs({ sessionId: 'x', schema: REVIEW_SCHEMA, lang: 'en_US' });
+  assert.match(args[args.indexOf('--append-system-prompt') + 1], /Write all output text in English\..*priority/);
+});
+
+test('EASY_PR_REVIEW_CLI_MODEL 可以覆盖 cli 的模型', () => {
+  process.env.EASY_PR_REVIEW_CLI_MODEL = 'claude-sonnet-5';
+  try {
+    const a = cliArgs({ sessionId: 'x', schema: REVIEW_SCHEMA });
+    assert.equal(a[a.indexOf('--model') + 1], 'claude-sonnet-5');
+    assert.equal(cliBackend({ run: async () => CLI_OUT }).model, 'claude-sonnet-5');
+  } finally {
+    delete process.env.EASY_PR_REVIEW_CLI_MODEL;
+  }
+});
+
+test('子进程超时时给出清楚的原因', async () => {
+  await assert.rejects(runCommand('sh', ['-c', 'sleep 5'], { input: '', timeout: 300 }), /超过 0 秒|超过 1 秒|没有结束/);
+});
+
+test('apiBackend 给第 1 轮的消息加缓存标记', async () => {
+  const sent = [];
+  const client = { beta: { messages: { stream: (params) => {
+    sent.push(structuredClone(params));
+    return { finalMessage: async () => ({ stop_reason: 'end_turn', model: 'm', content: [{ type: 'text', text: '{}' }] }) };
+  } } } };
+  const be = apiBackend({ model: 'm', client });
+  await be.first('M1', REVIEW_SCHEMA);
+  await be.next('M2', CRITIQUE_SCHEMA);
+  assert.deepEqual(sent[1].messages[0].content, [{ type: 'text', text: 'M1', cache_control: { type: 'ephemeral' } }]);
+  assert.equal(sent[1].messages[2].content, 'M2');
+});
+
+test('codeReviewPage 处理重复的问题 id 和不认识的结论', () => {
+  const doc = {
+    ...DOC,
+    review: { findings: [{ ...FINDING, id: 'c1', line: 1, code: 'l1' }, { ...FINDING, id: 'c1', line: 2, code: 'l2' }] },
+    critique: { verdicts: [{ ...V, id: 'c1', verdict: 'weird' }], summary: '' },
+  };
+  const p = codeReviewPage(doc, META, SOURCES, FLOWS);
+  assert.deepEqual(p.findings.map((f) => f.id).sort(), ['c1', 'c1-2']);
+  assert.ok(p.findings.every((f) => f.verdict === 'doubt'));
+  assert.deepEqual(p.counts, { keep: 0, doubt: 2, reject: 0 });
+});
+
+test('第 2 轮没有运行时，页面只列出第 1 轮的输入', () => {
+  const p = codeReviewPage({ ...DOC, review: { findings: [] }, critique: { verdicts: [], summary: '' } }, META, SOURCES, FLOWS);
+  assert.deepEqual(p.inputs, ['codereview/round1-input.md']);
+});

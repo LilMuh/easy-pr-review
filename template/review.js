@@ -299,14 +299,14 @@ function reviewHtml(r) {
     const canComment = f.snippet.some((row) => row[0] === f.line && row[3]);
     const notes = [f.noVerdict && T.cr.noVerdict, !f.missingFile && !f.lineFixed && T.cr.lineNotFixed, f.missingFile && T.cr.missingFile].filter(Boolean);
     const field = (label, text) => (text ? `<p><span class="k">${label}</span>${esc(text)}</p>` : '');
-    const judged = c ? `<p class="cr-r2"><span class="k">${T.cr.round2}</span>${T.cr.real[c.real]} · ${T.cr.accurate[c.accurate]} · ${T.cr.worth[c.worth]}。${esc(c.reason)}</p>${field(T.cr.correction, c.correction)}` : '';
+    const judged = c ? `<p class="cr-r2"><span class="k">${T.cr.round2}</span>${T.cr.real[c.real]} · ${T.cr.accurate[c.accurate]} · ${T.cr.worth[c.worth]}${T.cr.end}${esc(c.reason)}</p>${field(T.cr.correction, c.correction)}` : '';
     const snippet = f.snippet.map(([no, mark, text, commentable]) => {
       const key = commentable ? `${f.file}:${no}` : '';
       const cls = ['ln', no === f.line ? 'hl' : '', mark === '+' ? 'new' : ''].join(' ');
       return lineHtml(cls, key, T.lineLabel(no), no, '', '', text) + (key ? threadHtml(key, T.lineLabel(no), text) : '');
     }).join('');
     return `<div class="cr-card ${f.verdict === 'reject' ? 'low' : ''}">
-      <div class="top"><span class="verdict ${f.verdict}">${T.cr.verdicts[f.verdict]}</span><span class="tag">${T.cr.severity[f.severity] || esc(f.severity)}</span><span class="tag">${esc(f.category)}</span><span class="ttl">${esc(f.title)}</span><span class="where">${esc(f.file)}:${f.line}</span></div>
+      <div class="top"><span class="verdict ${esc(f.verdict)}">${T.cr.verdicts[f.verdict]}</span><span class="tag">${T.cr.severity[f.severity] || esc(f.severity)}</span><span class="tag">${esc(f.category)}</span><span class="ttl">${esc(f.title)}</span><span class="where">${esc(f.file)}:${f.line}</span></div>
       ${notes.map((n) => `<p class="cr-note">${n}</p>`).join('')}
       ${field(T.cr.reason, f.reason)}${field(T.cr.fix, f.fix)}${field(T.cr.thoughts, f.thoughts)}${judged}
       ${snippet ? `<div class="lines diff">${snippet}</div>` : ''}

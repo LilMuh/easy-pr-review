@@ -81,6 +81,9 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 1. 第 1 轮的消息只有第一段 prompt、输出格式说明和 `context.md`。`context.md` 中含有第二段 prompt 原文的文件段落被换成一行说明，页面列出这些文件。
 2. 第 1 轮返回以后，命令把第二段 prompt 作为下一条消息发出。
 3. 有 API key 时，命令调用两次 Claude API，第 2 次请求带上第 1 轮的问答。没有 API key 时，命令用 `claude -p` 运行一个新会话：不给工具，在空的临时目录中运行，第 2 轮用 `--resume` 接着同一个会话。
+   - `claude -p` 默认用 `claude-opus-4-8`，可以用环境变量 `EASY_PR_REVIEW_CLI_MODEL` 改。默认模型（Opus 5.5 1M）在实测中拦截了审查请求。
+   - 系统提示写明用项目的语言输出。全局 CLAUDE.md 指定了别的语言时，以项目的 `language` 为准。
+   - 每一轮最多运行 15 分钟。
 
 两轮的完整输入保存在 `<dir>/codereview/round1-input.md` 和 `round2-input.md` 中，可以打开检查。
 

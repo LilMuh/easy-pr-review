@@ -39,3 +39,12 @@ test('翻译结果缺少键或者函数参数不对时报错，不缓存', async
   await assert.rejects(translateUi('zh_TW', { cacheDir: dir, backend: fakeBackend([], arity) }), /debug/);
   assert.equal(fs.readdirSync(dir).length, 0);
 });
+
+test('翻译成中文的地区时，把中文界面文字一起发过去作为参照', async () => {
+  const log = [];
+  await translateUi('zh_TW', { cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'epr-ui-')), backend: fakeBackend(log) });
+  assert.ok(log[0].includes("prev: '◀ 上一步'"));
+  const log2 = [];
+  await translateUi('ja_JP', { cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'epr-ui-')), backend: fakeBackend(log2) });
+  assert.ok(!log2[0].includes('上一步'));
+});

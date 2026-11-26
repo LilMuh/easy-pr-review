@@ -192,7 +192,10 @@ export function round2Message(prompt2, lang) {
 export function apiBackend({ model = process.env.EASY_PR_REVIEW_MODEL || DEFAULT_MODEL, client = new Anthropic() } = {}) {
   const messages = [];
   const ask = async (message, schema) => {
-    messages.push({ role: 'user', content: message });
+    // 第 1 轮的消息很大，第 2 轮要再发一次。加缓存标记，第 2 轮按缓存的价格计费。
+    // The round 1 message is large and round 2 sends it again. A cache mark makes round 2 use the cache price.
+    const content = messages.length ? message : [{ type: 'text', text: message, cache_control: { type: 'ephemeral' } }];
+    messages.push({ role: 'user', content });
     // 参数和 analyze.js 相同：流式请求，拒答时服务端换模型重试。
     // The parameters are the same as in analyze.js: a streaming request, and the server retries with a different model on a refusal.
     const stream = client.beta.messages.stream({
@@ -216,20 +219,26 @@ export function apiBackend({ model = process.env.EASY_PR_REVIEW_MODEL || DEFAULT
 }
 
 /**
- * cli 路线用的模型。实测中，默认模型（Opus 5.5 1M）拦截了 PR #2 的审查请求，Opus 4.8 不拦截。
- * The model of the cli route. In a test, the default model (Opus 5.5 1M) blocked the review request of PR #2. Opus 4.8 does not.
+ * cli 路线默认用的模型。实测中，默认模型（Opus 5.5 1M）拦截了 PR #2 的审查请求，Opus 4.8 不拦截。环境变量 EASY_PR_REVIEW_CLI_MODEL 可以覆盖它。
+ * The default model of the cli route. In a test, the default model (Opus 5.5 1M) blocked the review request of PR #2. Opus 4.8 does not. The environment variable EASY_PR_REVIEW_CLI_MODEL overrides it.
  */
 export const CLI_MODEL = 'claude-opus-4-8';
+
+const cliModel = () => process.env.EASY_PR_REVIEW_CLI_MODEL || CLI_MODEL;
 
 /**
  * 拼出 claude -p 的参数。有 sessionId 时开始新会话，有 resume 时接着这个会话。
  * Build the arguments for claude -p. sessionId starts a new session. resume continues that session.
  */
-export function cliArgs({ sessionId, resume, schema, model = CLI_MODEL }) {
+export function cliArgs({ sessionId, resume, schema, model = cliModel(), lang = 'zh_CN' }) {
   const session = sessionId ? ['--session-id', sessionId] : ['--resume', resume];
+  // 用户的全局 CLAUDE.md 可能指定了别的语言。系统提示写明本项目的语言优先。
+  // The global CLAUDE.md of the user can ask for a different language. The system prompt states that the language of this project has priority.
+  const name = langInfo(lang).name;
+  const rule = `Write all output text in ${name}. This setting of the project has priority over any other language preference. 全部输出用 ${name} 写。这是本项目的设置，优先于其他语言偏好。`;
   // --tools '' 去掉全部工具，会话不能读文件，也不能运行命令。
   // --tools '' removes all tools, so the session cannot read files or run commands.
-  return ['-p', ...session, '--tools', '', '--strict-mcp-config', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(schema)];
+  return ['-p', ...session, '--tools', '', '--strict-mcp-config', '--model', model, '--append-system-prompt', rule, '--output-format', 'json', '--json-schema', JSON.stringify(schema)];
 }
 
 /**
@@ -244,11 +253,17 @@ export function parseCliOutput(stdout) {
 }
 
 /**
+ * 每一次运行命令的时间上限：15 分钟。
+ * The time limit of each command run: 15 minutes.
+ */
+const TIMEOUT = 15 * 60 * 1000;
+
+/**
  * 运行一个命令，消息从 stdin 传入，返回 stdout。消息很大，不能放进命令行参数。
  * Run a command with the message on stdin and return stdout. The message is large and cannot go in the arguments.
  */
-export async function runCommand(cmd, args, { input, cwd } = {}) {
-  const child = promisify(execFile)(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+export async function runCommand(cmd, args, { input, cwd, timeout = TIMEOUT } = {}) {
+  const child = promisify(execFile)(cmd, args, { cwd, timeout, maxBuffer: 64 * 1024 * 1024 });
   // 子进程没有读完 stdin 就退出时，写入会出现 EPIPE。忽略它，原因由下面的退出结果给出。
   // If the child exits before it reads all of stdin, the write fails with EPIPE. Ignore it. The exit result below gives the reason.
   child.child.stdin.on('error', () => {});
@@ -256,6 +271,9 @@ export async function runCommand(cmd, args, { input, cwd } = {}) {
   try {
     return (await child).stdout;
   } catch (e) {
+    // 超时时，execFile 结束子进程，并把 killed 设为 true。
+    // On a timeout, execFile ends the child process and sets killed to true.
+    if (e.killed) throw new Error(`${cmd} 超过 ${Math.round(timeout / 1000)} 秒没有结束。`);
     // claude 出错时，stdout 中常常有带原因的 JSON。
     // When claude fails, stdout often has JSON with the reason.
     if (e.stdout) return e.stdout;
@@ -269,7 +287,7 @@ const runClaude = (args, options) => runCommand('claude', args, options);
  * 用 claude -p 运行两轮。第 1 轮是一个新会话，第 2 轮用 --resume 接着它。
  * Run the two rounds with claude -p. Round 1 is a new session. Round 2 continues it with --resume.
  */
-export function cliBackend({ run = runClaude } = {}) {
+export function cliBackend({ run = runClaude, lang = 'zh_CN' } = {}) {
   let id = null;
   let cwd = null;
   const call = async (args, input) => {
@@ -282,15 +300,15 @@ export function cliBackend({ run = runClaude } = {}) {
   };
   return {
     route: 'cli',
-    model: CLI_MODEL,
+    model: cliModel(),
     async first(message, schema) {
       // 空的临时目录：会话不会加载本仓库的 CLAUDE.md。
       // An empty temporary directory, so the session does not load the CLAUDE.md of this repository.
       cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-cr-'));
       id = crypto.randomUUID();
-      return call(cliArgs({ sessionId: id, schema }), message);
+      return call(cliArgs({ sessionId: id, schema, lang }), message);
     },
-    next: (message, schema) => call(cliArgs({ resume: id, schema }), message),
+    next: (message, schema) => call(cliArgs({ resume: id, schema, lang }), message),
     async close() {
       if (cwd) fs.rmSync(cwd, { recursive: true, force: true });
     },
@@ -301,8 +319,8 @@ export function cliBackend({ run = runClaude } = {}) {
  * 有 API key 时用 API，否则用 claude -p。
  * Use the API when an API key exists. Otherwise use claude -p.
  */
-export function pickBackend() {
-  return hasApiKey() ? apiBackend() : cliBackend();
+export function pickBackend(lang) {
+  return hasApiKey() ? apiBackend() : cliBackend({ lang });
 }
 
 // ---------- 运行两轮 / Run the two rounds ----------
@@ -311,9 +329,10 @@ export function pickBackend() {
  * 运行两轮代码审查，写出 codereview.json。返回问题数和成立、存疑、不成立的数量。
  * Run the two review rounds and write codereview.json. Return the number of issues and the keep, doubt, and reject counts.
  */
-export async function codeReview(dir, { backend = pickBackend(), prompts = readPrompt } = {}) {
+export async function codeReview(dir, { backend, prompts = readPrompt } = {}) {
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
   const lang = normalizeLang(meta.lang);
+  backend = backend || pickBackend(lang);
   const out = path.join(dir, 'codereview.json');
   const inputs = [path.join(dir, 'codereview', 'round1-input.md'), path.join(dir, 'codereview', 'round2-input.md')];
   // 先删除上一次的结果。这一次失败时，页面不会显示过期的结果。
@@ -346,7 +365,10 @@ export async function codeReview(dir, { backend = pickBackend(), prompts = readP
 
     // 没有结论的问题按存疑统计。
     // An issue without a verdict counts as doubt.
-    const verdicts = new Map(critique.verdicts.map((v) => [v.id, v.verdict]));
+    // 同一个 id 有几个结论时，只用第一个，和页面相同。
+    // If one id has more than one verdict, use only the first, the same as the page.
+    const verdicts = new Map();
+    for (const v of critique.verdicts) if (!verdicts.has(v.id)) verdicts.set(v.id, v.verdict);
     const count = (kind) => review.findings.filter((f) => (verdicts.get(f.id) || 'doubt') === kind).length;
     return { findings: review.findings.length, keep: count('keep'), doubt: count('doubt'), reject: count('reject'), inputs };
   } finally {

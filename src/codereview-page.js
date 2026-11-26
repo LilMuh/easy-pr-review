@@ -28,10 +28,24 @@ export function codeReviewPage(doc, meta, sources, flows) {
   for (const v of doc.critique.verdicts) if (!verdicts.has(v.id)) verdicts.set(v.id, v);
   const byPath = Object.fromEntries(meta.files.map((f) => [f.path, f]));
 
-  const findings = doc.review.findings.map((f) => {
-    const critique = verdicts.get(f.id) || null;
+  // 第 1 轮给出重复的 id 时，后面的问题加后缀，例如 c1-2。页面按 id 找问题，所以 id 必须唯一。
+  // If round 1 gives a duplicate id, later issues get a suffix such as c1-2. The page finds issues by id, so ids must be unique.
+  const seen = new Map();
+  const unique = doc.review.findings.map((f) => {
+    const n = (seen.get(f.id) || 0) + 1;
+    seen.set(f.id, n);
+    return n === 1 ? f : { ...f, id: `${f.id}-${n}`, origId: f.id };
+  });
+
+  const findings = unique.map((f) => {
+    // 结论只对应第一个使用这个 id 的问题。
+    // A verdict matches only the first issue with that id.
+    const critique = (!f.origId && verdicts.get(f.id)) || null;
     const lines = sources[f.file];
-    const base = { ...f, verdict: critique ? critique.verdict : 'doubt', critique, noVerdict: !critique, step: null };
+    // 不认识的结论按存疑处理。
+    // An unknown verdict counts as doubt.
+    const verdict = critique && VERDICT_ORDER[critique.verdict] !== undefined ? critique.verdict : 'doubt';
+    const base = { ...f, verdict, critique, noVerdict: !critique, step: null };
     if (!lines) return { ...base, missingFile: true, lineFixed: false, snippet: [] };
 
     // 用 code 校正行号，方法和步骤的 anchor 相同。code 为空时不能校正。
@@ -66,7 +80,9 @@ export function codeReviewPage(doc, meta, sources, flows) {
     summary: doc.critique.summary,
     counts: { keep: count('keep'), doubt: count('doubt'), reject: count('reject') },
     hidden: doc.hidden,
-    inputs: ['codereview/round1-input.md', 'codereview/round2-input.md'],
+    // 第 1 轮没有问题时，第 2 轮没有运行，也就没有第 2 轮的输入。
+    // If round 1 has no issues, round 2 did not run, so there is no round 2 input.
+    inputs: doc.review.findings.length ? ['codereview/round1-input.md', 'codereview/round2-input.md'] : ['codereview/round1-input.md'],
     findings,
   };
 }
