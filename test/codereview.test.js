@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { codeReviewPage } from '../src/codereview-page.js';
-import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend, codeReview, CLI_MODEL } from '../src/codereview.js';
+import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend, codeReview, CLI_MODEL, runCommand } from '../src/codereview.js';
 
 test('中文 prompt 是用户给的原文', () => {
   assert.ok(readPrompt(1, 'zh_CN').startsWith('对代码变更进行全面审查，重点关注：'));
@@ -224,4 +224,28 @@ test('codeReviewPage 处理过期、缺文件和重复的结论', () => {
   assert.equal(c9.missingFile, true);
   assert.deepEqual(c9.snippet, []);
   assert.equal(p.findings.length, 4);
+});
+
+test('codeReview 也去掉另一种语言的第二段 prompt', async () => {
+  const log = [];
+  const en = readPrompt(2, 'en_US').split('\n').find((l) => l.trim().length >= 8);
+  const dir = crFixture(`## a.js\n\nx\n\n## prompts/code-review-2.en.md\n\n+${en}\n`);
+  await codeReview(dir, { backend: fakeBackend({ findings: [] }, null, log) });
+  assert.ok(!log[0][1].includes(en));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'codereview.json'), 'utf8')).hidden, ['prompts/code-review-2.en.md']);
+});
+
+test('codeReview 也去掉 PR 说明中的第二段 prompt', async () => {
+  const log = [];
+  const line = readPrompt(2, 'zh_CN').split('\n').find((l) => l.trim().length >= 8);
+  const dir = crFixture(`# PR\n\n标题：改 prompt\n\n新的要求：${line}\n\n# 细看和入口文件\n\n## a.js\n\nx\n`);
+  await codeReview(dir, { backend: fakeBackend({ findings: [] }, null, log) });
+  assert.ok(!log[0][1].includes(line));
+  assert.ok(log[0][1].includes('标题：改 prompt'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'codereview.json'), 'utf8')).hidden, ['PR']);
+});
+
+test('子进程不读 stdin 就退出时，不会让进程崩溃', async () => {
+  const out = await runCommand('sh', ['-c', 'echo hi; exit 1'], { input: 'x'.repeat(300000) });
+  assert.equal(out, 'hi\n');
 });

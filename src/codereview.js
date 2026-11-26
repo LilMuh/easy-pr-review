@@ -142,15 +142,22 @@ export function readPrompt(round, lang) {
  * Remove the file sections of context.md that contain the second prompt. Return the new text and the removed files.
  */
 export function hidePrompt(contextText, prompt2, lang = 'zh_CN') {
-  // 只用 8 个字符以上的行比较，避免短行误判。
-  // Compare only lines with 8 or more characters, so that short lines do not match by chance.
-  const marks = prompt2.split('\n').map((l) => l.trim()).filter((l) => l.length >= 8);
+  // prompt2 可以是几种语言的第二段 prompt。只用 8 个字符以上的行比较，避免短行误判。
+  // prompt2 can be the second prompt in several languages. Compare only lines with 8 or more characters, so that short lines do not match by chance.
+  const marks = [prompt2].flat().join('\n').split('\n').map((l) => l.trim()).filter((l) => l.length >= 8);
+  const hit = (text) => marks.some((m) => text.includes(m));
   // 文件段落从 "## " 行开始，到下一个 "# " 或 "## " 行之前结束。
   // A file section starts at a "## " line and ends before the next "# " or "## " line.
   const parts = contextText.split(/^(?=#{1,2} )/m);
   const hidden = [];
   const out = parts.map((part) => {
-    if (!part.startsWith('## ') || !marks.some((m) => part.includes(m))) return part;
+    if (!hit(part)) return part;
+    // 不是文件段落（例如 PR 说明）时，只把含有第二段 prompt 的行换成说明。
+    // For a part that is not a file section (for example the PR description), replace only the lines that contain the second prompt.
+    if (!part.startsWith('## ')) {
+      hidden.push(part.split('\n')[0].replace(/^#+ /, '').trim());
+      return part.split('\n').map((l) => (hit(l) ? HIDDEN_NOTE[fileOf(lang)] : l)).join('\n');
+    }
     const file = part.slice(3, part.indexOf('\n') < 0 ? undefined : part.indexOf('\n')).replace(/(（[^）]*）| \([^)]*\))$/, '').trim();
     hidden.push(file);
     return `## ${file}\n\n${HIDDEN_NOTE[fileOf(lang)]}\n\n`;
@@ -236,10 +243,15 @@ export function parseCliOutput(stdout) {
   return out.structured_output;
 }
 
-// 运行 claude，消息从 stdin 传入。消息很大，不能放进命令行参数。
-// Run claude with the message on stdin. The message is large and cannot go in the arguments.
-async function runClaude(args, { input, cwd }) {
-  const child = promisify(execFile)('claude', args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+/**
+ * 运行一个命令，消息从 stdin 传入，返回 stdout。消息很大，不能放进命令行参数。
+ * Run a command with the message on stdin and return stdout. The message is large and cannot go in the arguments.
+ */
+export async function runCommand(cmd, args, { input, cwd } = {}) {
+  const child = promisify(execFile)(cmd, args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+  // 子进程没有读完 stdin 就退出时，写入会出现 EPIPE。忽略它，原因由下面的退出结果给出。
+  // If the child exits before it reads all of stdin, the write fails with EPIPE. Ignore it. The exit result below gives the reason.
+  child.child.stdin.on('error', () => {});
   child.child.stdin.end(input);
   try {
     return (await child).stdout;
@@ -250,6 +262,8 @@ async function runClaude(args, { input, cwd }) {
     throw e;
   }
 }
+
+const runClaude = (args, options) => runCommand('claude', args, options);
 
 /**
  * 用 claude -p 运行两轮。第 1 轮是一个新会话，第 2 轮用 --resume 接着它。
@@ -310,7 +324,10 @@ export async function codeReview(dir, { backend = pickBackend(), prompts = readP
   // 代码先读第二段 prompt，只用来过滤 context.md。第 1 轮的消息中没有它。
   // The code reads the second prompt first, only to filter context.md. The round 1 message does not contain it.
   const prompt2 = prompts(2, lang);
-  const { text, hidden } = hidePrompt(fs.readFileSync(path.join(dir, 'context.md'), 'utf8'), prompt2, lang);
+  // 按全部语言的第二段 prompt 过滤：被审的 PR 可能改了另一种语言的文件。
+  // Filter with the second prompt in all languages, because the reviewed PR can change the file of another language.
+  const allPrompt2 = Object.keys(LANGUAGES).map((l) => prompts(2, l));
+  const { text, hidden } = hidePrompt(fs.readFileSync(path.join(dir, 'context.md'), 'utf8'), allPrompt2, lang);
   const message1 = round1Message(prompts(1, lang), text, lang);
   fs.writeFileSync(inputs[0], message1);
 
