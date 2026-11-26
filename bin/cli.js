@@ -62,6 +62,7 @@ function render(dir, { flows, out } = {}) {
   console.log(`审核页：${file}`);
   console.log(`${page.flows.length} 条流程，${steps} 步。`);
   for (const p of problems) console.log(`问题：${p}`);
+  if (page.codereview && page.codereview.stale) console.log('代码审查的结果已经过期。请重新运行 codereview。');
   if (page.uncovered.length) {
     console.log(`覆盖检查：${page.uncovered.length} 段新增代码没有归到任何一步：`);
     for (const b of page.uncovered) console.log(`  ${b.path}:${b.start}-${b.end}`);

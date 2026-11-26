@@ -147,7 +147,7 @@ test('renderHtml 把样式和脚本内联，输出单个文件', () => {
   assert.ok(html.includes('loadComments();'));
 });
 
-function fixture(code) {
+function fixture(code, setup = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-'));
   fs.mkdirSync(path.join(dir, 'src'));
   fs.writeFileSync(path.join(dir, 'src', 'a.py'), code);
@@ -157,6 +157,7 @@ function fixture(code) {
     files: [{ path: 'a.py', status: 'added', additions: 2, deletions: 0, tier: 'detail', patch: '', added: [1, 2], commentable: [1, 2], blocks: [{ start: 1, end: 2 }] }],
   }));
   const step = { file: 'a.py', start: 1, end: 2, anchor: 'def f():', title: 's', text: 't', kind: 'normal', stack: [], vars: [], move: { from: '', to: '', payload: '' }, data: [] };
+  setup(dir);
   return buildPage(dir, { terms: [], actors: [], map: [], skim: [], flows: [{ id: 'f', title: 'F', trigger: 'x', what: 'w', chain: [], files: [], steps: [step] }] }).page;
 }
 
@@ -223,4 +224,17 @@ test('instructions 和 context 按语言选文字', () => {
   assert.equal(instructions('zh'), instructions('zh_CN'));
   const meta = { url: 'u', title: 't', body: '', files: [], lang: 'en_US' };
   assert.ok(!/[\u4e00-\u9fff]/.test(context(meta, os.tmpdir())));
+});
+
+test('buildPage 读 codereview.json，没有时为 null', () => {
+  const page = fixture('def f():\n    return 1\n');
+  assert.equal(page.codereview, null);
+});
+
+test('buildPage 把 codereview.json 合进页面数据', () => {
+  const finding = { id: 'c1', file: 'a.py', line: 2, code: 'return 1', severity: 'high', category: 'bug', title: 't', reason: 'r', fix: 'f', thoughts: '' };
+  const doc = { headSha: 'abc1234', hidden: [], review: { findings: [finding] }, critique: { verdicts: [], summary: '' } };
+  const page = fixture('def f():\n    return 1\n', (dir) => fs.writeFileSync(path.join(dir, 'codereview.json'), JSON.stringify(doc)));
+  assert.equal(page.codereview.findings[0].id, 'c1');
+  assert.deepEqual(page.codereview.findings[0].step, { flow: 'f', n: 0 });
 });

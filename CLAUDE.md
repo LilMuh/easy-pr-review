@@ -39,6 +39,7 @@ node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发�
   - `i18n.js`：中英文界面文字 `T`。归到 skim。
   - `review.js`：页面逻辑。归到 detail。
 - `src/codereview.js`：两轮代码审查。第 1 轮按 `prompts/code-review-1.*.md` 审查，第 2 轮在同一个对话中按 `prompts/code-review-2.*.md` 纠正第 1 轮。有 API key 时用 API，没有时用 `claude -p`。
+- `src/codereview-page.js`：把两轮的结果合成页面数据：按 id 合并，用 `code` 校正行号，按结论和严重程度排序。结果的 head 和 PR 不同时标为过期。
 - `prompts/`：写作要求和代码审查的两段 prompt，中文和英文各一份。
 - 主会话不读 `prompts/code-review-*.md`，也不自己做代码审查。第 1 轮不能看到第二段 prompt，所以两轮只由 `codereview` 命令运行。
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { codeReviewPage } from '../src/codereview-page.js';
 import { REVIEW_SCHEMA, CRITIQUE_SCHEMA, readPrompt, hidePrompt, round1Message, round2Message, cliArgs, cliBackend, parseCliOutput, apiBackend, codeReview } from '../src/codereview.js';
 
 test('中文 prompt 是用户给的原文', () => {
@@ -163,4 +164,58 @@ test('codeReview 失败时删除旧结果，不写新结果', async () => {
   await assert.rejects(codeReview(dir, { backend: be }), /boom/);
   assert.ok(!fs.existsSync(path.join(dir, 'codereview.json')));
   assert.deepEqual(log.map((x) => x[0]), ['close']);
+});
+
+// codeReviewPage 的测试数据：a.js 第 5 行是新增行，第 4–6 行可以评论，一步覆盖第 4–6 行。
+// Test data for codeReviewPage: line 5 of a.js is added, lines 4-6 can get comments, and one step covers lines 4-6.
+const META = { headSha: 'abc1234', files: [{ path: 'a.js', status: 'modified', added: [5], commentable: [4, 5, 6] }] };
+const SOURCES = { 'a.js': ['l1', 'l2', 'l3', 'l4', 'const target = 1;', 'l6', 'l7', 'l8', 'l9'] };
+const FLOWS = [{ id: 'f', steps: [{ file: 'a.js', start: 4, end: 6 }] }];
+const V = { real: 'yes', accurate: 'yes', worth: 'yes', reason: 'r', correction: '' };
+const DOC = {
+  headSha: 'abc1234', hidden: [],
+  review: { findings: [
+    { ...FINDING, id: 'c1', severity: 'high', line: 1, code: 'l1' },
+    { ...FINDING, id: 'c2', severity: 'low', line: 3, code: 'const target = 1;' },
+    { ...FINDING, id: 'c3', severity: 'medium', line: 2, code: 'nothing like this' },
+  ] },
+  critique: { verdicts: [{ ...V, id: 'c1', verdict: 'reject' }, { ...V, id: 'c2', verdict: 'keep' }], summary: 's' },
+};
+
+test('codeReviewPage 按结论和严重程度排序，没有结论的按存疑', () => {
+  const page = codeReviewPage(DOC, META, SOURCES, FLOWS);
+  assert.deepEqual(page.findings.map((f) => [f.id, f.verdict]), [['c2', 'keep'], ['c3', 'doubt'], ['c1', 'reject']]);
+  assert.equal(page.findings.find((f) => f.id === 'c3').noVerdict, true);
+  assert.deepEqual(page.counts, { keep: 1, doubt: 1, reject: 1 });
+  assert.equal(page.summary, 's');
+});
+
+test('codeReviewPage 用 code 校正行号，并找出覆盖这一行的步骤', () => {
+  const page = codeReviewPage(DOC, META, SOURCES, FLOWS);
+  const f = page.findings.find((x) => x.id === 'c2');
+  assert.equal(f.line, 5);
+  assert.equal(f.lineFixed, true);
+  assert.deepEqual(f.step, { flow: 'f', n: 0 });
+  assert.deepEqual(f.snippet.find((r) => r[0] === 5), [5, '+', 'const target = 1;', 1]);
+  assert.deepEqual(f.snippet.map((r) => r[0]), [2, 3, 4, 5, 6, 7, 8]);
+  const c3 = page.findings.find((x) => x.id === 'c3');
+  assert.equal(c3.line, 2);
+  assert.equal(c3.lineFixed, false);
+  assert.equal(c3.step, null);
+});
+
+test('codeReviewPage 处理过期、缺文件和重复的结论', () => {
+  assert.deepEqual(codeReviewPage({ ...DOC, headSha: 'old' }, META, SOURCES, FLOWS), { stale: true });
+  assert.equal(codeReviewPage(null, META, SOURCES, FLOWS), null);
+  const doc = {
+    ...DOC,
+    review: { findings: [...DOC.review.findings, { ...FINDING, id: 'c9', file: 'gone.js' }] },
+    critique: { ...DOC.critique, verdicts: [...DOC.critique.verdicts, { ...V, id: 'c2', verdict: 'reject' }, { ...V, id: 'c99', verdict: 'keep' }] },
+  };
+  const p = codeReviewPage(doc, META, SOURCES, FLOWS);
+  assert.equal(p.findings.find((f) => f.id === 'c2').verdict, 'keep');
+  const c9 = p.findings.find((f) => f.id === 'c9');
+  assert.equal(c9.missingFile, true);
+  assert.deepEqual(c9.snippet, []);
+  assert.equal(p.findings.length, 4);
 });

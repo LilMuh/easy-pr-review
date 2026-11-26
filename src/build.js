@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHunks } from './diff.js';
 import { LANGUAGES, normalizeLang } from './language.js';
+import { codeReviewPage } from './codereview-page.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -184,6 +185,11 @@ export function buildPage(dir, flowsDoc) {
 
   // 列出一个级别中没有删除的文件。
   // List the files of one tier that are not deleted.
+  // 代码审查的结果。没有 codereview.json 时为 null。
+  // The code review results. null when there is no codereview.json.
+  const reviewFile = path.join(dir, 'codereview.json');
+  const reviewDoc = fs.existsSync(reviewFile) ? JSON.parse(fs.readFileSync(reviewFile, 'utf8')) : null;
+
   const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')
     .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
 
@@ -208,6 +214,7 @@ export function buildPage(dir, flowsDoc) {
       files,
       itemFps,
       hunks,
+      codereview: codeReviewPage(reviewDoc, meta, sources, flows),
     },
     problems,
   };
