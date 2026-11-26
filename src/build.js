@@ -6,24 +6,39 @@ import { parseHunks } from './diff.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-/** 每一步在当前行前后显示这么多行代码。 */
+/**
+ * 每一步在当前行前后显示这么多行代码。
+ * Each step shows this many lines before and after its line range.
+ */
 const WINDOW = 8;
 
-/** 只有空行、import、括号或注释的行。新增块全是这种行时，不算漏掉。 */
+/**
+ * 只有空行、import、括号或注释的行。新增块全是这种行时，不算漏掉。
+ * A line that is only blank, import, brackets, or a comment. An added block of only these lines does not count as uncovered.
+ */
 const TRIVIAL = /^\s*($|(import|package|from\s+\S+\s+import)\b|[{}()[\];,]+\s*$|(\/\/|#|\/\*|\*))/;
 
+// 指纹：sha1 的前 12 位。
+// A fingerprint: the first 12 characters of the sha1.
 const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
 
-/** 用 anchor 校正行号。AI 给的行号偏了时，在附近找 anchor 所在的行。 */
+/**
+ * 用 anchor 校正行号。AI 给的行号偏了时，在附近找 anchor 所在的行。
+ * Fix the line numbers with the anchor. If the line number from the AI is wrong, find the anchor line near it.
+ */
 export function fixStep(step, lines) {
   const anchor = step.anchor.trim();
+  // span 是范围的行数减 1。at(n) 检查第 n 行有没有 anchor。
+  // span is the number of lines in the range minus 1. at(n) checks if line n contains the anchor.
   const span = Math.max(0, step.end - step.start);
   const at = (n) => n >= 1 && n <= lines.length && lines[n - 1].includes(anchor);
   // line 记的是相对 start 的位置，校正 start 时一起移动
+  // line keeps the same offset from start, so line moves together with start.
   const off = Math.min(Math.max((step.line ?? step.start) - step.start, 0), span);
   if (!anchor || at(step.start)) return { ...step, end: Math.min(step.start + span, lines.length), line: step.start + off };
 
   // 从 start 向两边找最近的 anchor
+  // Search in both directions from start for the nearest anchor.
   for (let d = 1; d < lines.length; d++) {
     for (const n of [step.start - d, step.start + d]) {
       if (at(n)) return { ...step, start: n, end: Math.min(n + span, lines.length), line: n + off, moved: n - step.start };
@@ -32,12 +47,16 @@ export function fixStep(step, lines) {
   return { ...step, missing: true };
 }
 
-/** 把新增块按空行分段。新文件整个是一个新增块，不分段的话覆盖检查没有意义。 */
+/**
+ * 把新增块按空行分段。新文件整个是一个新增块，不分段的话覆盖检查没有意义。
+ * Split an added block at blank lines. A new file is one large added block. Without the split, the coverage check is not useful.
+ */
 function paragraphs(block, lines) {
   const out = [];
   let cur = null;
   for (let n = block.start; n <= block.end; n++) {
     // 空行结束当前段
+    // A blank line ends the current paragraph.
     if (!(lines[n - 1] || '').trim()) {
       cur = null;
       continue;
@@ -48,8 +67,13 @@ function paragraphs(block, lines) {
   return out;
 }
 
-/** 覆盖检查：detail 和 entry 文件中，不在任何一步行范围内的新增段。 */
+/**
+ * 覆盖检查：detail 和 entry 文件中，不在任何一步行范围内的新增段。
+ * Coverage check: find the added paragraphs in detail and entry files that are not in the line range of a step.
+ */
 export function coverage(files, flows, sources) {
+  // ranges 是每个文件中各步骤的行范围。
+  // ranges holds the line ranges of the steps for each file.
   const ranges = {};
   for (const f of flows) {
     for (const s of f.steps) (ranges[s.file] ||= []).push([s.start, s.end]);
@@ -59,6 +83,8 @@ export function coverage(files, flows, sources) {
     if (!['detail', 'entry'].includes(file.tier) || file.status === 'removed') continue;
     const lines = sources[file.path] || [];
     for (const b of file.blocks.flatMap((x) => paragraphs(x, lines))) {
+      // hit 表示这一段和某一步重叠。trivial 表示这一段只有空行、import、括号或注释。
+      // hit means the paragraph overlaps a step. trivial means the paragraph has only blank, import, bracket, or comment lines.
       const hit = (ranges[file.path] || []).some(([a, z]) => a <= b.end && z >= b.start);
       const trivial = lines.slice(b.start - 1, b.end).every((t) => TRIVIAL.test(t));
       if (!hit && !trivial) uncovered.push({ path: file.path, start: b.start, end: b.end });
@@ -67,7 +93,10 @@ export function coverage(files, flows, sources) {
   return uncovered;
 }
 
-/** 读取上下文包和 flows.json，算出审核页要用的全部数据。 */
+/**
+ * 读取上下文包和 flows.json，算出审核页要用的全部数据。
+ * Read the context package and flows.json, and calculate all data for the review page.
+ */
 export function buildPage(dir, flowsDoc) {
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
   const sources = {};
@@ -89,11 +118,13 @@ export function buildPage(dir, flowsDoc) {
       const fixed = fixStep(step, lines);
       if (fixed.missing) problems.push(`${flow.id} 第 ${i + 1} 步：${step.file} 中找不到 anchor「${step.anchor}」`);
       // 指纹只取决于文件名和这几行代码。作者推了新 commit 后，页面用它判断哪一步的代码变了。
+      // The fingerprint depends only on the file name and these lines. After a new commit, the page uses it to find the steps whose code changed.
       return { ...fixed, fp: hash(`${step.file}\n${lines.slice(fixed.start - 1, fixed.end).join('\n')}`) };
     }).filter((s) => !s.missing),
   })).map((flow) => ({ ...flow, fp: hash(flow.steps.map((s) => s.fp).join(',')) }));
 
   // 只带上每一步前后的代码行，审核页不需要整个文件
+  // Include only the lines around each step. The review page does not need the full file.
   const files = {};
   for (const flow of flows) {
     for (const s of flow.steps) {
@@ -106,9 +137,12 @@ export function buildPage(dir, flowsDoc) {
       });
       const from = Math.max(1, s.start - WINDOW), to = Math.min(lines.length, s.end + WINDOW);
       // 删除的行按它后面那一行归组；文件末尾删除的行归到最后一行之后
+      // Group each deleted line under the line that follows it. Deleted lines at the end of the file go after the last line.
       for (const r of info.removed || []) {
         if (r.before >= from && r.before <= to + 1) (out.removed[r.before] ||= {})[r.old] = r.text;
       }
+      // 每一行是 [标记, 代码, 能否评论]。+ 表示新增行。新文件的行全是新增，所以不标 +。
+      // Each line is [mark, code, can comment]. + marks an added line. Every line of a new file is added, so it gets no +.
       for (let n = Math.max(1, s.start - WINDOW); n <= Math.min(lines.length, s.end + WINDOW); n++) {
         out.lines[n] = [added.has(n) && !out.isNew ? '+' : ' ', lines[n - 1], commentable.has(n) ? 1 : 0];
       }
@@ -121,6 +155,7 @@ export function buildPage(dir, flowsDoc) {
   }));
 
   // 略看、测试和没覆盖的段没有步骤，用对应文件的 patch 算指纹
+  // Skim files, tests, and uncovered paragraphs have no steps. Their fingerprints come from the patches of their files.
   const patches = (pred) => hash(meta.files.filter(pred).map((f) => `${f.path}\n${f.patch}`).join('\n'));
   const itemFps = {
     _skim: patches((f) => f.tier === 'skim'),
@@ -129,9 +164,12 @@ export function buildPage(dir, flowsDoc) {
   };
 
   // 改动对照：detail 和 entry 文件的每个改动块，标出它属于哪些步骤
+  // All changes: for each hunk of a detail or entry file, find the steps that it belongs to.
   const hunks = meta.files.filter((f) => ['detail', 'entry'].includes(f.tier) && f.patch).map((f) => ({
     path: f.path,
     hunks: parseHunks(f.patch).map((h) => {
+      // lo 和 hi 是这个改动块在新文件中的行号范围。
+      // lo and hi are the new-file line range of this hunk.
       const nos = h.rows.map((r) => r[2]).filter((n) => n !== null);
       const lo = Math.min(...nos), hi = Math.max(...nos);
       const steps = [];
@@ -143,6 +181,8 @@ export function buildPage(dir, flowsDoc) {
   }));
   itemFps._diff = patches((f) => ['detail', 'entry'].includes(f.tier));
 
+  // 列出一个级别中没有删除的文件。
+  // List the files of one tier that are not deleted.
   const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')
     .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
 
@@ -171,15 +211,22 @@ export function buildPage(dir, flowsDoc) {
   };
 }
 
+// 读 template/ 下的一个文件。
+// Read one file in template/.
 const read = (name) => fs.readFileSync(path.join(ROOT, 'template', name), 'utf8');
 
-/** 把数据、样式和脚本放进模板，返回单个 HTML 文件。 */
+/**
+ * 把数据、样式和脚本放进模板，返回单个 HTML 文件。
+ * Put the data, styles, and scripts into the template. Return one HTML file.
+ */
 export function renderHtml(page, mode = {}) {
   const data = JSON.stringify({ ...page, mode }).replace(/</g, '\\u003c');
   // 用函数替换，避免数据中的 $& 之类被当成替换模式
+  // A function as the replacement prevents $& and similar text in the data from acting as a replacement pattern.
   return read('review.html')
     .replace('/*__DATA__*/null', () => data)
     .replace('<link rel="stylesheet" href="review.css">', () => `<style>\n${read('review.css')}</style>`)
     // 脚本中的 </script 会提前结束 <script>，所以转义
+    // </script in a script ends the <script> too early, so escape it.
     .replace(/<script src="([\w.]+)"><\/script>/g, (_, name) => `<script>\n${read(name).replace(/<\/script/gi, '<\\/script')}</script>`);
 }

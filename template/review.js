@@ -1,30 +1,41 @@
+// KEY 是这个 PR 的进度在 localStorage 中的 key。SERVE 表示页面由 serve 打开。STATUS 表示开启了状态检查。
+// KEY is the localStorage key for the progress of this PR. SERVE means that serve opened the page. STATUS means that the status check is on.
 const KEY = `epr:${D.pr.owner}/${D.pr.repo}#${D.pr.number}`;
 const SERVE = Boolean(D.mode && D.mode.serve);
 const STATUS = Boolean(D.mode && D.mode.status);
 // serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。
+// serve makes a new token at each start. The local server accepts only requests with this token.
 const API_HEADERS = { 'Content-Type': 'application/json', 'X-EPR-Token': (D.mode && D.mode.token) || '' };
 
 // 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。
+// Progress is saved per PR. Fingerprints tell if it is still valid. done keeps the fingerprint at the time of "Viewed". seen keeps the fingerprints of the viewed steps.
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 }
 const saved = load();
+// S 是页面状态。open 是展开的项，pos 是每条流程停在第几步，draft 是正在写的评论，focus 是要恢复焦点的调试器。
+// S is the page state. open holds the expanded items. pos holds the current step of each flow. draft is the comment being written. focus is the debugger that gets the focus back.
 const S = {
   done: saved.done || {}, open: saved.open || {}, pos: saved.pos || {}, seen: saved.seen || {},
   comments: SERVE ? {} : (saved.comments || {}),
   draft: null, statusSent: false, focus: null,
 };
+// FP 是每一项现在的指纹。isDone 检查勾「已看」时的指纹和现在的指纹相同。
+// FP holds the current fingerprint of each item. isDone checks that the fingerprint at the time of "Viewed" is the same as now.
 const FP = { ...D.itemFps };
 D.flows.forEach((f) => { FP[f.id] = f.fp; });
 const isDone = (id) => Boolean(FP[id]) && S.done[id] === FP[id];
 
 // 上次保存时每条流程有哪些步骤。指纹不在其中的步骤，是作者推了新 commit 后代码变了的步骤。
+// known holds the steps of each flow at the last save. A step whose fingerprint is not in known has code that changed after a new commit.
 const CHANGED = new Set();
 for (const f of D.flows) {
   const known = saved.known && saved.known[f.id];
   if (known) f.steps.forEach((s) => { if (!known.includes(s.fp)) CHANGED.add(s.fp); });
 }
 
+// 把进度写进 localStorage。serve 时评论在 GitHub 上，所以不保存评论。
+// Write the progress to localStorage. With serve, the comments are on GitHub, so do not save them.
 function save() {
   const known = Object.fromEntries(D.flows.map((f) => [f.id, f.steps.map((s) => s.fp)]));
   const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen, known };
@@ -32,9 +43,13 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
 }
 
+// 转义 HTML 特殊字符。
+// Escape the HTML special characters.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const KW = new Set('public private protected static final return if else elif for while new try catch except finally throw throws raise void boolean int long class def import from as with in not and or is None True False null true false switch case default break continue async await const let var function yield lambda pass'.split(' '));
+// 给一行代码着色。正则的 4 组依次匹配：字符串、行尾注释、注解、单词。单词在 KW 中时是关键字。
+// Color one line of code. The 4 regex groups match a string, an end-of-line comment, an annotation, and a word. A word in KW is a keyword.
 function highlight(line) {
   const t = line.trim();
   if (/^(\/\/|#|\/\*|\*)/.test(t)) return `<span class="tx-c">${esc(line)}</span>`;
@@ -51,7 +66,9 @@ function highlight(line) {
   return out + esc(line.slice(last)) || ' ';
 }
 
-// ---------- 条目 ----------
+// ---------- 条目 / Items ----------
+// ITEMS 是页面上要勾「已看」的项，按显示顺序排列。没有内容的项不列出。
+// ITEMS holds the items that need "Viewed", in display order. Items without content are not in the list.
 const ITEMS = [];
 D.flows.forEach((f) => ITEMS.push({ id: f.id, kind: 'flow', title: f.title, flow: f }));
 if (D.hunks.some((f) => f.hunks.length)) ITEMS.push({ id: '_diff', kind: 'diff', title: T.diffTitle });
@@ -60,6 +77,7 @@ if (D.tests.length || D.auto.length || D.removed.length) ITEMS.push({ id: '_chec
 if (D.uncovered.length) ITEMS.push({ id: '_uncovered', kind: 'uncovered', title: T.uncoveredTitle });
 
 // 评论的 key：新文件一侧是 "文件:行号"，旧文件一侧是 "文件:L旧行号"
+// A comment key is "file:line" on the new-file side and "file:L<old line>" on the old-file side.
 function parseKey(key) {
   const i = key.lastIndexOf(':');
   const tail = key.slice(i + 1);
@@ -67,6 +85,7 @@ function parseKey(key) {
 }
 
 // 删除的行按它后面那一行归组。返回旧行号所在的组，也就是它在新文件中的位置。
+// Deleted lines are grouped under the line that follows them. Return the group of the old line number, which is its position in the new file.
 function removedAt(file, old) {
   for (const [at, group] of Object.entries((D.files[file] && D.files[file].removed) || {})) {
     if (group[old] !== undefined) return { at: Number(at), text: group[old] };
@@ -74,6 +93,8 @@ function removedAt(file, old) {
   return null;
 }
 
+// 返回评论 key 对应的那一行代码。建议修改用它填初始代码。
+// Return the code line of a comment key. "Suggest change" uses it as the start text.
 function keyText(key) {
   const { file, side, line } = parseKey(key);
   const row = D.files[file] && D.files[file].lines[line];
@@ -81,6 +102,7 @@ function keyText(key) {
   const removed = side === 'LEFT' && removedAt(file, line);
   if (removed) return removed.text;
   // 这一行不在任何一步的代码窗口中，到改动对照中找
+  // This line is not in the code window of a step, so find it in "All changes".
   for (const h of (D.hunks.find((x) => x.path === file) || { hunks: [] }).hunks) {
     const r = h.rows.find((x) => (side === 'LEFT' ? x[1] : x[2]) === line);
     if (r) return r[3];
@@ -88,6 +110,8 @@ function keyText(key) {
   return '';
 }
 
+// 统计一条流程的代码窗口中有多少条评论。代码窗口是每一步前后 8 行。
+// Count the comments in the code windows of one flow. A code window is 8 lines before and after each step.
 function commentCount(flow) {
   let n = 0;
   for (const [key, list] of Object.entries(S.comments)) {
@@ -98,21 +122,29 @@ function commentCount(flow) {
   return n;
 }
 
-// ---------- 调试器 ----------
+// ---------- 调试器 / Debugger ----------
+// 画一行代码。cls 是样式，key 是评论 key（空时不能评论），label 是读屏用的行名，no 是行号，title 是行号的提示，gm 是行号旁的标记（▶、+、−）。
+// Draw one code line. cls is the style. key is the comment key (empty means no comments). label is the line name for screen readers. no is the line number. title is the tip on the line number. gm is the mark next to the number (▶, +, −).
 function lineHtml(cls, key, label, no, title, gm, text) {
   const add = key ? `<button type="button" data-act="add" data-key="${esc(key)}" aria-label="${esc(T.addAt(label))}">+</button>` : '';
   // 换行时保留缩进：去掉行首空白，用 padding 缩进同样的宽度
+  // Keep the indent when a line wraps: remove the leading spaces, and indent the same width with padding.
   const lead = text.match(/^[ \t]*/)[0];
   const indent = lead.replace(/\t/g, '    ').length;
   return `<div class="${cls}"${cls.includes('cur') ? ' data-cur="1"' : ''}><span class="c-add">${add}</span><span class="c-bp"><i></i></span><span class="c-no"${title ? ` title="${esc(title)}"` : ''}>${no}</span><span class="c-gm">${gm}</span><span class="c-tx" style="--ind:${indent}ch">${highlight(text.slice(lead.length))}</span></div>`;
 }
 
+// 画调试器的代码框：第 i 步前后 8 行，以及这些行上的评论。
+// Draw the code box of the debugger: 8 lines before and after step i, and the comments on these lines.
 function codeLines(f, i) {
   const s = f.steps[i];
   const at = s.line ?? s.start;
   const file = D.files[s.file];
   // 红点画在每一步停住的那一行
+  // Draw a red dot on the stop line of each step.
   const bps = new Set(f.steps.filter((x) => x.file === s.file).map((x) => x.line ?? x.start));
+  // nos 是要画的行号。removedRows 画第 no 行前面的删除行，只在打开「显示改动」时画。
+  // nos holds the line numbers to draw. removedRows draws the deleted lines above line no, only when "Show changes" is on.
   const nos = Object.keys(file.lines).map(Number).filter((n) => n >= s.start - 8 && n <= s.end + 8).sort((a, b) => a - b);
   const diff = diffOn();
   const removedRows = (no) => !diff ? '' : Object.entries((file.removed || {})[no] || {}).map(([old, text]) => {
@@ -122,26 +154,34 @@ function codeLines(f, i) {
   let html = '', prev = null;
   for (const no of nos) {
     // 不连续的行之间画一个省略行
+    // Draw a gap line between lines that are not next to each other.
     if (prev !== null && no !== prev + 1) html += '<div class="ln gap"><span class="c-add"></span><span class="c-bp"></span><span class="c-no"></span><span class="c-gm"></span><span class="c-tx">⋯</span></div>';
     prev = no;
     html += removedRows(no);
     const [mark, text, commentable] = file.lines[no];
     const added = mark === '+';
+    // 行的样式：cur 是停住的行，hl 是这一步的范围，add 是显示改动时的新增行，new 是不显示改动时的新增行，bp 是断点。
+    // Line styles: cur is the stop line. hl is the range of this step. add is an added line when changes show. new is an added line when changes do not show. bp is a breakpoint.
     const cls = ['ln', no === at ? 'cur' : no >= s.start && no <= s.end ? 'hl' : added && diff ? 'add' : '', added && !diff ? 'new' : '', bps.has(no) ? 'bp' : ''].join(' ');
     const key = commentable ? `${s.file}:${no}` : '';
     html += lineHtml(cls, key, T.lineLabel(no), no, '', no === at ? '▶' : added && diff ? '+' : '', text);
     if (key) html += threadHtml(key, T.lineLabel(no), text);
   }
   // 文件末尾删除的行
+  // Deleted lines at the end of the file.
   if (prev !== null) html += removedRows(prev + 1);
   return html;
 }
 
+// 把评论拆成正文和 ```suggestion 代码块。
+// Split a comment into the text and the ```suggestion code block.
 function splitSuggestion(body) {
   const m = /```suggestion\n([\s\S]*?)\n?```/.exec(body);
   return m ? { text: body.replace(m[0], '').trim(), sug: m[1] } : { text: body, sug: null };
 }
 
+// 画一行代码下面的评论线程。这一行正在写评论时，再画评论框。
+// Draw the comment thread below one code line. If a comment is being written on this line, also draw the comment form.
 function threadHtml(key, label, lineText) {
   const list = S.comments[key] || [];
   const drafting = S.draft && S.draft.key === key;
@@ -176,6 +216,7 @@ function threadHtml(key, label, lineText) {
 }
 
 // 数据面板用的快照。第 i 步没有 data 时，沿用前面最近一个有 data 的步骤。own 表示快照属于第 i 步，这时才标出新增的行和修改的格子。
+// The snapshot for the data panel. If step i has no data, use the nearest earlier step with data. own means the snapshot belongs to step i. Only then are added rows and changed cells marked.
 function snapshot(f, i) {
   for (let j = i; j >= 0; j--) {
     if (f.steps[j].data && f.steps[j].data.length) return { tables: f.steps[j].data, own: j === i };
@@ -183,6 +224,8 @@ function snapshot(f, i) {
   return null;
 }
 
+// 画一条流程的调试器。
+// Draw the debugger of one flow.
 function debuggerHtml(f) {
   const i = Math.min(S.pos[f.id] || 0, f.steps.length - 1);
   const s = f.steps[i];
@@ -190,6 +233,8 @@ function debuggerHtml(f) {
   const last = i === f.steps.length - 1;
   const where = `${s.file}:${s.start === s.end ? s.start : s.start + '–' + s.end}`;
 
+  // m 是这一步跨系统的数据流动，没有时为 null。lanes 是数据流向图：每个 actor 一列，箭头从 from 指向 to。
+  // m is the data movement between systems in this step, or null. lanes is the data flow chart: one column per actor, with an arrow from "from" to "to".
   const m = s.move && s.move.from ? s.move : null;
   const names = D.actors.map((a) => a.name);
   const from = m ? names.indexOf(m.from) : -1, to = m ? names.indexOf(m.to) : -1;
@@ -202,6 +247,8 @@ function debuggerHtml(f) {
     lanes += `<div class="idle" style="grid-column:1 / ${names.length + 1}">${T.idle}</div>`;
   }
 
+  // 和上一步相比，值变了的变量标为 chg。
+  // Mark a variable as chg if its value differs from the previous step.
   const prevVars = Object.fromEntries(((i > 0 && f.steps[i - 1].vars) || []).map((v) => [v.name, v.value]));
   const vars = (s.vars || []).map((v) => `<div><span class="k">${esc(v.name)}</span><span class="v ${prevVars[v.name] !== v.value ? 'chg' : ''}">${esc(v.value)}</span></div>`).join('');
 
@@ -212,6 +259,8 @@ function debuggerHtml(f) {
     </table></div>${t.rows.length ? '' : `<div class="pb muted">${T.empty}</div>`}</div>`).join('') : `<div class="pb muted">${T.noData}</div>`;
 
   const seen = S.seen[f.id] || {};
+  // chips 是调试器底部的步骤按钮。
+  // chips are the step buttons at the bottom of the debugger.
   const chips = f.steps.map((x, n) => `<li><button type="button" data-act="go" data-flow="${esc(f.id)}" data-n="${n}" class="${[n === i ? 'cur' : '', seen[x.fp] ? 'seen' : '', x.kind === 'branch' ? 'branch' : '', x.kind === 'note' ? 'note' : ''].join(' ')}"><span class="n">${n + 1}</span>${esc(x.title)}${CHANGED.has(x.fp) ? `<span class="dot-changed" title="${T.changed}"></span>` : ''}</button></li>`).join('');
 
   return `<div class="dbg" tabindex="0" data-dbg="${esc(f.id)}">
@@ -243,10 +292,14 @@ function debuggerHtml(f) {
   </div>`;
 }
 
-// ---------- 页面 ----------
+// ---------- 页面 / Page ----------
+// 画页面上的一项。
+// Draw one item of the page.
 function itemHtml(it) {
   const done = isDone(it.id);
   const open = Boolean(S.open[it.id]);
+  // trig 是标题旁的说明，count 是评论数和代码变了的步数，outer 是收起时显示的内容，more 是展开按钮的文字，inner 是展开后的内容。
+  // trig is the text next to the title. count shows the comments and the changed steps. outer shows when the item is closed. more is the text of the expand button. inner shows when the item is open.
   let trig = '', count = '', outer = '', more = '', inner = '';
   if (it.kind === 'flow') {
     const f = it.flow;
@@ -297,6 +350,8 @@ function itemHtml(it) {
   </section>`;
 }
 
+// 重画整个页面。状态每次变化后都调用它。
+// Draw the full page again. Call it after each state change.
 function render() {
   const p = D.pr;
   const doneCount = ITEMS.filter((it) => isDone(it.id)).length;
@@ -348,6 +403,7 @@ function render() {
   const app = document.getElementById('app');
   app.innerHTML = html;
   // 当前行滚到代码框上部
+  // Scroll the stop line to the top part of the code box.
   app.querySelectorAll('.lines').forEach((box) => {
     const cur = box.querySelector('[data-cur]');
     if (cur) box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight * 0.3);
@@ -361,11 +417,18 @@ function render() {
     ta.focus();
     S.draft.focus = false;
   }
+  // 全部看完并开启了状态检查时，把检查设为通过。
+  // When every item is viewed and the status check is on, set the check to success.
   if (all && STATUS && !S.statusSent) sendStatus();
 }
 
-// ---------- 动作 ----------
-// 调试器显示流程 flowId 的第 n 步（从 0 开始），保存进度，然后重画页面。n 超出范围时不做任何事。
+// ---------- 动作 / Actions ----------
+// 审核人点「上一步」「下一步」「重来」、步骤按钮、改动对照中的步骤链接，或者按 → ← 键时调用。
+// Called when the reviewer clicks Back, Next, Restart, a step button, a step link in "All changes", or presses → or ←.
+// 调试器切到流程 flowId 的第 n 步（从 0 开始）。n 超出范围时不做任何事。
+// The debugger moves to step n (from 0) of flow flowId. If n is out of range, nothing happens.
+// 它记下位置，重新打开页面时回到这一步。它把这一步记为看过，作者推了新 commit 后用来找代码变了的步骤。
+// It saves the position, so the page opens at this step again. It marks the step as seen, which helps to find changed steps after a new commit.
 function showStep(flowId, n) {
   const f = D.flows.find((x) => x.id === flowId);
   if (n < 0 || n >= f.steps.length) return;
@@ -376,6 +439,8 @@ function showStep(flowId, n) {
   render();
 }
 
+// 勾选或取消「已看」。勾选时记下现在的指纹，并收起这一项。
+// Set or clear "Viewed". When set, keep the current fingerprint and close the item.
 function setDone(id, on) {
   S.done[id] = on ? FP[id] : null;
   if (on) S.open[id] = false;
@@ -383,6 +448,8 @@ function setDone(id, on) {
   render();
 }
 
+// 发出正在写的评论。serve 时发到 GitHub，否则只存在 localStorage 中。
+// Send the comment being written. With serve, it goes to GitHub. Otherwise it stays in localStorage.
 async function submitDraft() {
   const d = S.draft;
   const body = d.body.trim() + (d.sug ? `\n\n\`\`\`suggestion\n${d.code}\n\`\`\`` : '');
@@ -406,11 +473,15 @@ async function submitDraft() {
   render();
 }
 
+// serve 时读出 PR 上已有的行评论。
+// With serve, read the line comments that are already on the PR.
 async function loadComments() {
   if (!SERVE) return;
   try {
     const list = await (await fetch('/api/comments', { headers: API_HEADERS })).json();
     for (const c of list) {
+      // line 为空表示评论所在的行已经不在 diff 中，跳过。
+      // An empty line means that the line of the comment is no longer in the diff. Skip it.
       if (!c.line) continue;
       (S.comments[c.side === 'LEFT' ? `${c.path}:L${c.line}` : `${c.path}:${c.line}`] ||= []).push({ id: c.id, author: c.author, body: c.body, when: new Date(c.createdAt).toLocaleString(), url: c.url });
     }
@@ -418,6 +489,8 @@ async function loadComments() {
   } catch {}
 }
 
+// 把状态检查设为通过。请求失败时，下次重画页面时再试。
+// Set the status check to success. If the request fails, try again at the next render.
 async function sendStatus() {
   S.statusSent = true;
   try {
@@ -429,6 +502,7 @@ async function sendStatus() {
 }
 
 // 页面上所有带 data-act 的按钮都由这个处理器分派。
+// This handler dispatches the clicks on all elements with data-act.
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.dataset.act === 'viewed') return;
@@ -438,6 +512,8 @@ document.addEventListener('click', (e) => {
     S.focus = S.open[el.dataset.id] ? el.dataset.id : null;
     save();
     render();
+  // 跳到一项：取消「已看」，展开这一项，然后滚过去。
+  // Jump to an item: clear "Viewed", expand the item, then scroll to it.
   } else if (act === 'jump') {
     const id = el.dataset.id;
     S.done[id] = null;
@@ -452,6 +528,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'go') showStep(el.dataset.flow, Number(el.dataset.n));
   else if (act === 'gostep') {
     // 从改动对照跳到对应的步骤
+    // Jump from "All changes" to the matching step.
     const id = el.dataset.flow;
     S.open[id] = true;
     S.done[id] = null;
@@ -465,6 +542,7 @@ document.addEventListener('click', (e) => {
   } else if (act === 'sug') {
     S.draft.sug = !S.draft.sug;
     // 打开建议修改时，先填上这一行原来的代码
+    // When "Suggest change" opens, fill in the current code of this line first.
     if (S.draft.sug) {
       S.draft.code = keyText(S.draft.key);
     }
@@ -481,6 +559,7 @@ document.addEventListener('click', (e) => {
 });
 
 // 调试器默认只显示现在的代码；打开后显示新增和删除。设置对所有审核页生效。
+// By default the debugger shows only the current code. When on, it shows added and deleted lines. The setting applies to all review pages.
 function diffOn() {
   try { return localStorage.getItem('epr:diff') === 'on'; } catch { return false; }
 }
@@ -491,6 +570,7 @@ function setDiff(on) {
 }
 
 // 自动换行默认开启。设置对所有审核页生效。
+// Line wrap is on by default. The setting applies to all review pages.
 function wrap() {
   try { return localStorage.getItem('epr:wrap') !== 'off'; } catch { return true; }
 }
@@ -502,6 +582,7 @@ function setWrap(on) {
 }
 
 // 外观设置对所有审核页生效，所以不放在某个 PR 的进度中
+// The appearance setting applies to all review pages, so it is not in the progress of one PR.
 function theme() {
   try { return localStorage.getItem('epr:theme') || 'auto'; } catch { return 'auto'; }
 }
@@ -509,10 +590,13 @@ function theme() {
 function setTheme(value) {
   try { localStorage.setItem('epr:theme', value); } catch {}
   // auto 时去掉 data-theme，CSS 按系统设置选择颜色
+  // For auto, remove data-theme so that CSS selects the colors from the system setting.
   if (value === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = value;
 }
 
+// 勾选框和下拉框：外观、自动换行、显示改动和「已看」。
+// Check boxes and the select: appearance, line wrap, show changes, and "Viewed".
 document.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'theme') setTheme(e.target.value);
   if (e.target.dataset.act === 'wrap') setWrap(e.target.checked);
@@ -521,6 +605,7 @@ document.addEventListener('change', (e) => {
 });
 
 // 输入时只改数据，不重画页面，这样输入框不会失去焦点
+// While typing, change only the data and do not render, so the text box keeps the focus.
 document.addEventListener('input', (e) => {
   if (!S.draft) return;
   if (e.target.id === 'draft-body') S.draft.body = e.target.value;
@@ -530,6 +615,7 @@ document.addEventListener('input', (e) => {
 });
 
 // 键盘单步。焦点在调试器中时，→ 和 j 走到下一步，← 和 k 回到上一步。焦点在输入框中时，按键用于输入，不单步。
+// Keyboard stepping. With the focus in a debugger, → and j go to the next step, ← and k go back. With the focus in a text box, keys type text and do not step.
 document.addEventListener('keydown', (e) => {
   const dbg = e.target.closest && e.target.closest('[data-dbg]');
   if (!dbg || /^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
@@ -538,6 +624,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft' || e.key === 'k') { e.preventDefault(); showStep(id, (S.pos[id] || 0) - 1); }
 });
 
+// 设置标题和语言，画出页面，然后读评论。
+// Set the title and the language, draw the page, then read the comments.
 document.title = `${T.tour} · ${D.pr.repo}#${D.pr.number}`;
 document.documentElement.lang = ZH ? 'zh-CN' : 'en';
 render();

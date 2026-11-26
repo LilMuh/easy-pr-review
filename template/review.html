@@ -6,6 +6,7 @@
 <title>审核导览</title>
 <script>
 // 在画出页面之前应用外观设置，避免先闪一下浅色。auto 表示跟随系统。
+// Apply the appearance settings before the page is drawn, so the page does not flash light first. auto follows the system.
 try {
   const theme = localStorage.getItem('epr:theme');
   if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
@@ -16,6 +17,8 @@ try {
 </head>
 <body>
 <div class="wrap" id="app"></div>
+<!-- 3 个脚本的顺序不能变：i18n.js 读 D，review.js 读 D 和 T。renderHtml 用文件内容替换占位标签。 -->
+<!-- Keep the order of the 3 scripts: i18n.js reads D, and review.js reads D and T. renderHtml replaces the placeholder tags with the file content. -->
 <script>
 const D = /*__DATA__*/null;
 </script>

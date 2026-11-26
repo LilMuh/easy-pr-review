@@ -1,3 +1,5 @@
+// 界面文字。D.lang 是 en 时用英文，其他情况用中文。
+// The interface text. Use English when D.lang is en. Use Chinese in all other cases.
 const ZH = D.lang !== 'en';
 const T = ZH ? {
   open: 'Open', merged: 'Merged', closed: 'Closed', conversation: '对话', files: '修改的文件', tour: '审核导览',
