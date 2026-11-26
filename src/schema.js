@@ -3,12 +3,12 @@
 
 // str 和 strs 是字符串和字符串数组的简写。
 // str and strs are short forms for a string and an array of strings.
-const str = { type: 'string' };
-const strs = { type: 'array', items: str };
+export const str = { type: 'string' };
+export const strs = { type: 'array', items: str };
 
 // 生成一个对象的 schema：全部字段必填，不允许额外字段。
 // Make an object schema. All fields are required. Extra fields are not allowed.
-function obj(properties) {
+export function obj(properties) {
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 }
 
