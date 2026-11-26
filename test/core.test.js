@@ -280,3 +280,8 @@ test('renderHtml 把界面翻译内联在 i18n.js 前面', () => {
   assert.ok(!/<script[^>]*src/i.test(html));
   assert.ok(!html.includes('"uiText"'));
 });
+
+test('代码审查的卡片用评论线程的排版', () => {
+  const html = renderHtml(fixture('def f():\n    return 1\n'));
+  for (const cls of ['cr-msg', 'cr-av', 'cr-who', 'cr-fix', 'cr-head']) assert.ok(html.includes(cls), cls);
+});
