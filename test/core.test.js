@@ -238,3 +238,11 @@ test('buildPage 把 codereview.json 合进页面数据', () => {
   assert.equal(page.codereview.findings[0].id, 'c1');
   assert.deepEqual(page.codereview.findings[0].step, { flow: 'f', n: 0 });
 });
+
+test('renderHtml 转义代码审查中的 HTML', () => {
+  const page = fixture('def f():\n    return 1\n');
+  page.codereview = { summary: '', counts: { keep: 1, doubt: 0, reject: 0 }, hidden: [], inputs: ['a', 'b'],
+    findings: [{ id: 'c1', title: '</script><b>x', verdict: 'keep', critique: null, snippet: [], step: null }] };
+  const html = renderHtml(page);
+  assert.ok(!html.includes('</script><b>x'));
+});

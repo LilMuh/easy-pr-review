@@ -72,6 +72,9 @@ function highlight(line) {
 const ITEMS = [];
 D.flows.forEach((f) => ITEMS.push({ id: f.id, kind: 'flow', title: f.title, flow: f }));
 if (D.hunks.some((f) => f.hunks.length)) ITEMS.push({ id: '_diff', kind: 'diff', title: T.diffTitle });
+// 代码审查是 optional 的项：出现在目录中，但没有「已看」，不计入进度。
+// Code review is an optional item. It is in the contents, but it has no "Viewed" and is not part of the progress.
+if (D.codereview) ITEMS.push({ id: '_review', kind: 'review', title: T.cr.title, optional: true });
 if (D.skim && D.skim.length) ITEMS.push({ id: '_skim', kind: 'skim', title: T.skim });
 if (D.tests.length || D.auto.length || D.removed.length) ITEMS.push({ id: '_checks', kind: 'checks', title: T.checks });
 if (D.uncovered.length) ITEMS.push({ id: '_uncovered', kind: 'uncovered', title: T.uncoveredTitle });
@@ -285,6 +288,36 @@ function debuggerHtml(f) {
 }
 
 // ---------- 页面 / Page ----------
+// 画代码审查的问题列表。不成立的问题放在分隔线下面，颜色变淡。
+// Draw the list of code review issues. Issues that are not valid go below a divider, in lighter colors.
+function reviewHtml(r) {
+  if (!r.findings.length) return `<div class="cr"><div class="cr-card muted">${T.cr.none}</div></div>`;
+  const card = (f) => {
+    const c = f.critique;
+    // 这一行能评论时，「发成评论」才可用。
+    // "Comment on this line" works only when the line can get comments.
+    const canComment = f.snippet.some((row) => row[0] === f.line && row[3]);
+    const notes = [f.noVerdict && T.cr.noVerdict, !f.missingFile && !f.lineFixed && T.cr.lineNotFixed, f.missingFile && T.cr.missingFile].filter(Boolean);
+    const field = (label, text) => (text ? `<p><span class="k">${label}</span>${esc(text)}</p>` : '');
+    const judged = c ? `<p class="cr-r2"><span class="k">${T.cr.round2}</span>${T.cr.real[c.real]} · ${T.cr.accurate[c.accurate]} · ${T.cr.worth[c.worth]}。${esc(c.reason)}</p>${field(T.cr.correction, c.correction)}` : '';
+    const snippet = f.snippet.map(([no, mark, text, commentable]) => {
+      const key = commentable ? `${f.file}:${no}` : '';
+      const cls = ['ln', no === f.line ? 'hl' : '', mark === '+' ? 'new' : ''].join(' ');
+      return lineHtml(cls, key, T.lineLabel(no), no, '', '', text) + (key ? threadHtml(key, T.lineLabel(no), text) : '');
+    }).join('');
+    return `<div class="cr-card ${f.verdict === 'reject' ? 'low' : ''}">
+      <div class="top"><span class="verdict ${f.verdict}">${T.cr.verdicts[f.verdict]}</span><span class="tag">${T.cr.severity[f.severity] || esc(f.severity)}</span><span class="tag">${esc(f.category)}</span><span class="ttl">${esc(f.title)}</span><span class="where">${esc(f.file)}:${f.line}</span></div>
+      ${notes.map((n) => `<p class="cr-note">${n}</p>`).join('')}
+      ${field(T.cr.reason, f.reason)}${field(T.cr.fix, f.fix)}${field(T.cr.thoughts, f.thoughts)}${judged}
+      ${snippet ? `<div class="lines diff">${snippet}</div>` : ''}
+      <div class="acts">${f.step ? `<button type="button" class="btn" data-act="gostep" data-flow="${esc(f.step.flow)}" data-n="${f.step.n}">${T.cr.inDebugger}</button>` : ''}<button type="button" class="btn" data-act="review-comment" data-id="${esc(f.id)}" ${canComment ? '' : `disabled title="${esc(T.cr.cantComment)}"`}>${T.cr.comment}</button></div>
+    </div>`;
+  };
+  const top = r.findings.filter((f) => f.verdict !== 'reject');
+  const low = r.findings.filter((f) => f.verdict === 'reject');
+  return `<div class="cr">${top.map(card).join('')}${low.length ? `<div class="cr-low">${T.cr.low(low.length)}</div>${low.map(card).join('')}` : ''}</div>`;
+}
+
 // 画页面上的一项。
 // Draw one item of the page.
 function itemHtml(it) {
@@ -317,6 +350,16 @@ function itemHtml(it) {
         const cls = type === '-' ? 'ln del' : type === '+' ? 'ln add' : 'ln';
         return lineHtml(cls, key, label, type === '-' ? '' : newNo, type === '-' ? label : '', type === ' ' ? '' : type === '-' ? '−' : '+', text) + threadHtml(key, label, text);
       }).join('')}</div></div>`).join('')}</div>`).join('');
+  } else if (it.kind === 'review') {
+    const r = D.codereview;
+    if (r.stale) {
+      outer = `<p>${T.cr.stale}</p>`;
+    } else {
+      trig = T.cr.counts(r.counts);
+      outer = `<p>${T.cr.what}</p>${r.summary ? `<p><b>${T.cr.summary}</b>${esc(r.summary)}</p>` : ''}${r.hidden.length ? `<p class="muted">${T.cr.hidden}${r.hidden.map(esc).join(' · ')}</p>` : ''}<p class="muted">${T.cr.inputs}<span class="mono">${r.inputs.map(esc).join(' · ')}</span></p>`;
+      more = open ? T.hide : T.cr.list;
+      if (open) inner = reviewHtml(r);
+    }
   } else if (it.kind === 'skim') {
     trig = `${D.skim.reduce((n, r) => n + r.files.length, 0)} files`;
     outer = `<p>${T.skimWhat}</p>`;
@@ -335,10 +378,10 @@ function itemHtml(it) {
     if (open) inner = `<div class="rows">${D.uncovered.map((b) => `<div class="r"><span class="name">${esc(b.path)}:${b.start}–${b.end}</span><pre class="uncovered"><code>${b.lines.map(([n, t]) => `${String(n).padStart(5)}  ${esc(t)}`).join('\n')}</code></pre></div>`).join('')}</div>`;
   }
   return `<section class="box item ${done ? 'done' : ''}" id="item-${esc(it.id)}">
-    <div class="item-head"><h3>${esc(it.title)}</h3><span class="trig">${esc(trig)}</span>${count}
-      <label class="viewed"><input type="checkbox" data-act="viewed" data-id="${esc(it.id)}" ${done ? 'checked' : ''}><span>${T.viewed}</span></label></div>
+    <div class="item-head"><h3>${esc(it.title)}</h3>${trig ? `<span class="trig">${esc(trig)}</span>` : ''}${count}
+      ${it.optional ? '' : `<label class="viewed"><input type="checkbox" data-act="viewed" data-id="${esc(it.id)}" ${done ? 'checked' : ''}><span>${T.viewed}</span></label>`}</div>
     ${done ? '' : `<div class="outer">${outer}</div>
-      <button type="button" class="more" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}"><span class="chev">▸</span><span>${more}</span></button>${inner}`}
+      ${more ? `<button type="button" class="more" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}"><span class="chev">▸</span><span>${more}</span></button>` : ''}${inner}`}
   </section>`;
 }
 
@@ -346,8 +389,11 @@ function itemHtml(it) {
 // Draw the full page again. Call it after each state change.
 function render() {
   const p = D.pr;
-  const doneCount = ITEMS.filter((it) => isDone(it.id)).length;
-  const all = doneCount === ITEMS.length;
+  // 进度、「全部看完」和状态检查只统计必须看的项。
+  // The progress, "all viewed", and the status check count only the required items.
+  const required = ITEMS.filter((it) => !it.optional);
+  const doneCount = required.filter((it) => isDone(it.id)).length;
+  const all = doneCount === required.length;
   const stateColor = { open: 'var(--green)', merged: 'var(--purple)', closed: 'var(--red)' }[p.state] || 'var(--green)';
   const html = `
   <header>
@@ -366,7 +412,7 @@ function render() {
   <nav class="tabs" aria-label="PR">
     <a href="${esc(p.url)}">${T.conversation}</a>
     <a href="${esc(p.url)}/commits">Commits</a>
-    <span class="cur" aria-current="page">${T.tour} <span class="count">${doneCount}/${ITEMS.length}</span></span>
+    <span class="cur" aria-current="page">${T.tour} <span class="count">${doneCount}/${required.length}</span></span>
     <a href="${esc(p.url)}/files">${T.files} <span class="count">${p.fileCount}</span></a>
   </nav>
   <div class="layout">
@@ -382,11 +428,11 @@ function render() {
       ${ITEMS.map(itemHtml).join('')}
       <section class="box gate" style="border-color:${all ? 'var(--green)' : 'var(--line)'}">
         <span class="dot" style="background:${all ? 'var(--green)' : 'var(--red)'}" aria-hidden="true">${all ? '✓' : '✕'}</span>
-        <div class="txt"><b>${all ? T.gateOk : T.gateBad}</b><span class="muted">${all ? T.gateOkText(STATUS && S.statusSent) : T.gateBadText(ITEMS.length - doneCount)}</span></div>
+        <div class="txt"><b>${all ? T.gateOk : T.gateBad}</b><span class="muted">${all ? T.gateOkText(STATUS && S.statusSent) : T.gateBadText(required.length - doneCount)}</span></div>
       </section>
     </main>
     <aside>
-      <section><h2>${T.progress}</h2><div class="progress"><i style="width:${Math.round(doneCount / ITEMS.length * 100)}%"></i></div><span>${T.done(doneCount, ITEMS.length - doneCount)}</span>${STATUS ? `<span class="muted">${T.statusOn}</span>` : ''}</section>
+      <section><h2>${T.progress}</h2><div class="progress"><i style="width:${Math.round(doneCount / required.length * 100)}%"></i></div><span>${T.done(doneCount, required.length - doneCount)}</span>${STATUS ? `<span class="muted">${T.statusOn}</span>` : ''}</section>
       <section class="toc"><h2>${T.toc}</h2>${ITEMS.map((it) => `<a href="#item-${esc(it.id)}" class="${isDone(it.id) ? 'done' : ''}" data-act="jump" data-id="${esc(it.id)}"><span class="sq"></span><span>${esc(it.title)}</span></a>`).join('')}</section>
       <section><h2>${T.coverage}</h2>${D.uncovered.length ? `<span class="bad">${T.covBad(D.uncovered.length)}</span>` : `<span class="ok">${T.covOk}</span>`}<span>${T.covFiles(p.fileCount)}</span></section>
     </aside>
@@ -528,6 +574,15 @@ document.addEventListener('click', (e) => {
     document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });
   }
   else if (act === 'finish') setDone(el.dataset.flow, true);
+  else if (act === 'review-comment') {
+    // 打开这一行的评论框，预填问题的文字。第 2 轮有更正时，用更正代替理由和修复建议。
+    // Open the comment form of this line with the text of the issue. If round 2 has a correction, use it in place of the reason and the fix.
+    const f = D.codereview.findings.find((x) => x.id === el.dataset.id);
+    const c = f.critique && f.critique.correction;
+    const body = c ? `**${f.title}**\n\n${c}` : `**${f.title}**\n\n${f.reason}\n\n${T.cr.fix}${f.fix}`;
+    S.draft = { key: `${f.file}:${f.line}`, body, code: '', sug: false, focus: true };
+    render();
+  }
   else if (act === 'add') {
     S.draft = { key: el.dataset.key, body: '', code: '', sug: false, focus: true };
     render();
