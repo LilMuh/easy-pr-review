@@ -12,7 +12,8 @@ The context contains the PR description, the tier of each file, and the code wit
 # Flows
 
 - A flow starts at one entry point, for example a request, an event, or a scheduled task. Order the flows by the way the data moves.
-- Each step covers one piece of code: a method call, a check, or a read or write. start and end are line numbers on head. anchor is the original text of the start line.
+- Each step covers one piece of code: a method call, a check, or a read or write. start and end are line numbers on head and mark the code this step touches. line is the line where execution stops, like a breakpoint. It must be between start and end. anchor is the original text of the start line.
+- Lines in the context with only - and no line number are old code that this PR deletes. When the PR changes existing code, say in the text what the code did before and what it does now.
 - Write each branch that the example does not take as its own step with kind "branch". Say when the branch runs and what happens. Cover every if, throw, catch, and early return.
 - Use kind "new" for an entry point or call that this PR adds.
 - Use kind "note" for a problem you found while reading. Say in the text: "Found by reading the code. Not tested." Do not write a note when there is no problem.

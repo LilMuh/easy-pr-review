@@ -28,6 +28,7 @@ export async function prepare(url, { lang = 'zh', rulesPath, outRoot = '.review'
     file.added = [...diff.added];
     file.commentable = [...diff.commentable];
     file.blocks = diff.blocks;
+    file.removed = diff.removed;
     // 删除的文件和读不到的文件不写 src
     if (content !== null) {
       const dest = path.join(dir, 'src', file.path);
@@ -57,9 +58,12 @@ export function instructions(lang) {
   return fs.readFileSync(path.join(ROOT, 'prompts', file), 'utf8');
 }
 
-function numbered(content, added, blocks) {
+function numbered(content, added, blocks, removed) {
   const lines = content.split('\n');
   const addedSet = new Set(added);
+  // 删除的行画在它后面那一行的前面
+  const removedAt = {};
+  for (const r of removed) (removedAt[r.before] ||= []).push(r.text);
   let keep = null;
   // 大文件只保留改动块附近的行
   if (lines.length > FULL_FILE_MAX_LINES) {
@@ -78,6 +82,7 @@ function numbered(content, added, blocks) {
     }
     if (skipped) out.push('     ⋯');
     skipped = false;
+    for (const text of removedAt[no] || []) out.push(`     -| ${text}`);
     out.push(`${String(no).padStart(5)}${addedSet.has(no) ? '+' : ' '}| ${text}`);
   });
   if (skipped) out.push('     ⋯');
@@ -91,12 +96,12 @@ export function context(meta, dir) {
   parts.push('# 文件和级别\n\n| 文件 | 状态 | 增减 | 级别 |\n|---|---|---|---|');
   for (const f of meta.files) parts.push(`| ${f.path} | ${f.status} | +${f.additions} −${f.deletions} | ${f.tier} |`);
 
-  parts.push('\n# 细看和入口文件\n\n行号是 head 上的行号。行号后面的 + 表示这一行是这个 PR 新增的。');
+  parts.push('\n# 细看和入口文件\n\n行号是 head 上的行号。行号后面的 + 表示这一行是这个 PR 新增的。没有行号、只有 - 的行是这个 PR 删除的旧代码。');
   for (const f of meta.files) {
     if (!['detail', 'entry'].includes(f.tier) || f.status === 'removed') continue;
     const file = path.join(dir, 'src', f.path);
     if (!fs.existsSync(file)) continue;
-    parts.push(`\n## ${f.path}（${f.tier}）\n\n\`\`\`\n${numbered(fs.readFileSync(file, 'utf8'), f.added, f.blocks)}\n\`\`\``);
+    parts.push(`\n## ${f.path}（${f.tier}）\n\n\`\`\`\n${numbered(fs.readFileSync(file, 'utf8'), f.added, f.blocks, f.removed)}\n\`\`\``);
   }
 
   parts.push('\n# 略看文件的改动\n');

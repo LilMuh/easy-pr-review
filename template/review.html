@@ -4,29 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>审核导览</title>
+<script>
+// 在画出页面之前应用外观设置，避免先闪一下浅色。auto 表示跟随系统。
+try {
+  const theme = localStorage.getItem('epr:theme');
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  if (localStorage.getItem('epr:wrap') === 'off') document.documentElement.dataset.wrap = 'off';
+} catch {}
+</script>
 <style>
 :root{
   --fg:#1F2328;--muted:#59636E;--faint:#818B98;--line:#D1D9E0;--subtle:#F6F8FA;--chip:#E7ECF0;
   --accent:#0969DA;--accent-soft:#DDF4FF;--green:#1F883D;--green-fg:#1A7F37;--green-soft:#DAFBE1;--green-line:#ACEEBB;
   --hl:#FFF8C5;--hl-line:#D4A72C;--hl-fg:#7D4E00;--purple:#8250DF;--purple-soft:#FBEFFF;--red:#CF222E;--red-soft:#FFEBE9;
+  --bg:#FFFFFF;--btn-fg:#25292E;--primary-border:rgba(31,35,40,.15);--primary-disabled:#94D3A2;--tab-cur:#FD8C73;
+  --hl-cur:#FAE17D;--changed-bg:#FFF1E5;--changed-fg:#BC4C00;--changed-line:#FFB77C;--mod-line:#BF8700;--mod-fg:#9A6700;--tx-k:#CF222E;--tx-s:#0A3069;
+  color-scheme:light;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
 }
+/* 深色：跟随系统时按系统设置；用户选了深色时始终使用。颜色取自 GitHub 的 Dark default。 */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0D1117;--fg:#F0F6FC;--muted:#9198A1;--faint:#656C76;--line:#3D444D;--subtle:#151B23;--chip:#2F3742;
+  --accent:#4493F8;--accent-soft:#121D2F;--green:#238636;--green-fg:#3FB950;--green-soft:#12261E;--green-line:#1F4A2C;
+  --hl:#272215;--hl-line:#9E6A03;--hl-fg:#D29922;--purple:#AB7DF8;--purple-soft:#252139;--red:#F85149;--red-soft:#25171C;
+  --btn-fg:#F0F6FC;--primary-border:rgba(240,246,252,.1);--primary-disabled:#105823;--tab-cur:#F78166;
+  --hl-cur:#4B3A0A;--changed-bg:#2A1C12;--changed-fg:#F0883E;--changed-line:#BD561D;--mod-line:#9E6A03;--mod-fg:#D29922;--tx-k:#FF7B72;--tx-s:#A5D6FF;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0D1117;--fg:#F0F6FC;--muted:#9198A1;--faint:#656C76;--line:#3D444D;--subtle:#151B23;--chip:#2F3742;
+  --accent:#4493F8;--accent-soft:#121D2F;--green:#238636;--green-fg:#3FB950;--green-soft:#12261E;--green-line:#1F4A2C;
+  --hl:#272215;--hl-line:#9E6A03;--hl-fg:#D29922;--purple:#AB7DF8;--purple-soft:#252139;--red:#F85149;--red-soft:#25171C;
+  --btn-fg:#F0F6FC;--primary-border:rgba(240,246,252,.1);--primary-disabled:#105823;--tab-cur:#F78166;
+  --hl-cur:#4B3A0A;--changed-bg:#2A1C12;--changed-fg:#F0883E;--changed-line:#BD561D;--mod-line:#9E6A03;--mod-fg:#D29922;--tx-k:#FF7B72;--tx-s:#A5D6FF;
+  color-scheme:dark;
+}
 *{box-sizing:border-box}
-body{margin:0;background:#FFFFFF;color:var(--fg);font:14px/1.5 var(--sans)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans)}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 button{font:inherit}
 button:focus-visible,a:focus-visible,label:focus-within,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .wrap{max-width:1440px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 64px}
 .mono{font-family:var(--mono)}
 .muted{color:var(--muted)}
+.top-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.theme{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.theme select{font:inherit;font-size:12px;color:var(--btn-fg);background:var(--subtle);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 header h1{margin:0;font-size:26px;line-height:1.3;font-weight:400}
 header h1 .num{color:var(--muted);font-weight:300}
 .state{display:inline-flex;align-items:center;gap:4px;color:#fff;border-radius:2em;padding:4px 12px;font-weight:500}
 .ref{font-family:var(--mono);font-size:12px;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:2px 6px}
 nav.tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);overflow-x:auto;margin:16px 0 24px}
 nav.tabs a,nav.tabs span{padding:10px 12px;color:var(--muted);white-space:nowrap;display:flex;gap:6px;align-items:center}
-nav.tabs span.cur{color:var(--fg);font-weight:600;border-bottom:2px solid #FD8C73}
+nav.tabs span.cur{color:var(--fg);font-weight:600;border-bottom:2px solid var(--tab-cur)}
 .count{font-size:12px;font-weight:500;background:var(--chip);color:var(--fg);border-radius:2em;padding:0 7px}
 .layout{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 main{flex:999 1 720px;min-width:0;display:flex;flex-direction:column;gap:16px}
@@ -49,7 +80,7 @@ aside{flex:1 1 240px;min-width:0}
 .item.done h3{color:var(--muted)}
 .trig{font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ccount{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
-.viewed{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--subtle);color:#25292E}
+.viewed{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--subtle);color:var(--btn-fg)}
 .viewed input{width:16px;height:16px;margin:0;accent-color:var(--green)}
 .item.done .viewed{background:var(--green-soft);border-color:var(--green-line);color:var(--green-fg)}
 .outer{padding:0 16px 14px;display:flex;flex-direction:column;gap:10px}
@@ -73,10 +104,10 @@ aside{flex:1 1 240px;min-width:0}
 .dbg{border-top:1px solid var(--line);padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;outline:none}
 .dbg:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.btn{font-size:13px;font-weight:500;min-height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--subtle);color:#25292E;cursor:pointer}
+.btn{font-size:13px;font-weight:500;min-height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--subtle);color:var(--btn-fg);cursor:pointer}
 .btn:disabled{color:var(--faint);cursor:default}
-.btn.primary{background:var(--green);border-color:rgba(31,35,40,.15);color:#fff;font-weight:600}
-.btn.primary:disabled{background:#94D3A2}
+.btn.primary{background:var(--green);border-color:var(--primary-border);color:#fff;font-weight:600}
+.btn.primary:disabled{background:var(--primary-disabled)}
 .pos{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
 .hint{margin-left:auto;font-size:12px;color:var(--muted)}
 .now{border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:var(--subtle);border:1px solid var(--line)}
@@ -85,17 +116,31 @@ aside{flex:1 1 240px;min-width:0}
 .now p{margin:0;max-width:92ch}
 .kind{font-size:12px;font-weight:500;border-radius:2em;padding:0 8px;border:1px solid}
 .kind.new{background:var(--green-soft);color:var(--green-fg);border-color:var(--green-line)}
-.kind.branch{background:#fff;color:var(--muted);border:1px dashed var(--faint)}
-.kind.changed{background:#FFF1E5;color:#BC4C00;border-color:#FFB77C}
+.kind.branch{background:var(--bg);color:var(--muted);border:1px dashed var(--faint)}
+.kind.changed{background:var(--changed-bg);color:var(--changed-fg);border-color:var(--changed-line)}
 .kind.note{background:var(--hl);color:var(--hl-fg);border-color:var(--hl-line)}
 .where{font-family:var(--mono);font-size:12px;color:var(--muted);font-weight:400}
-.dbg-main{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
-.code{flex:1.5 1 460px;min-width:0;overflow:hidden}
+.dbg-main{container-type:inline-size;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.code{flex:1 1 0;min-width:0;overflow:hidden}
+/* 调试器较窄时，右侧面板移到代码下面，代码占满整行 */
+@container (max-width:860px){.dbg-main>.code,.dbg-main>.side{flex:1 1 100%}}
 .code .tab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;background:var(--subtle);border-bottom:1px solid var(--line)}
 .code .tab .fn{font-family:var(--mono);font-size:12px;font-weight:600}
-.code .tab .tag.mod{border-color:#BF8700;color:#9A6700}
+.code .tab .tag.mod{border-color:var(--mod-line);color:var(--mod-fg)}
 .lines{height:420px;overflow:auto;padding:4px 0;font-family:var(--mono);font-size:12px;line-height:20px}
-.ln{display:flex;min-width:max-content}
+.ln{display:flex}
+html[data-wrap="off"] .ln{min-width:max-content}
+.ln.del{background:var(--red-soft)}
+.ln.del .c-gm{color:var(--red)}
+.ln.cur{background:var(--hl-cur)}
+/* 调试器默认不显示改动：新增行只在行号右边画一条绿线 */
+.ln.new .c-no{box-shadow:inset -2px 0 var(--green-fg)}
+.lines.diff{height:auto;max-height:none}
+.hunk{border-top:1px solid var(--line)}
+.hunk-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 12px;background:var(--accent-soft);font:12px/20px var(--mono);color:var(--muted)}
+.hunk-h button{font:12px var(--sans);border:1px solid var(--line);border-radius:2em;background:var(--bg);color:var(--accent);padding:0 8px;cursor:pointer}
+.file-diff{margin:12px 16px;overflow:hidden}
+.file-diff .fd-h{padding:6px 12px;background:var(--subtle);border-bottom:1px solid var(--line);font:600 12px var(--mono)}
 .ln.add{background:var(--green-soft)}
 .ln.hl{background:var(--hl)}
 .ln.gap{background:var(--subtle);color:var(--faint)}
@@ -106,12 +151,16 @@ aside{flex:1 1 240px;min-width:0}
 .ln .c-bp i{width:8px;height:8px;border-radius:4px}
 .ln.bp .c-bp i{background:var(--red)}
 .ln .c-no{width:40px;flex-shrink:0;text-align:right;padding-right:8px;color:var(--faint)}
-.ln.hl .c-no{color:var(--fg);font-weight:600}
+.ln.hl .c-no{color:var(--fg)}
+.ln.cur .c-no{font-weight:600}
 .ln .c-gm{width:16px;flex-shrink:0;text-align:center;color:var(--green-fg)}
-.ln.first .c-gm{color:#9A6700}
-.ln .c-tx{white-space:pre;padding-right:16px}
-.tx-k{color:#CF222E}.tx-s{color:#0A3069}.tx-c{color:var(--muted);font-style:italic}.tx-a{color:var(--purple)}
-.inline{position:sticky;left:0;padding:8px 12px 8px 40px;background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font:14px/1.5 var(--sans)}
+.ln.cur .c-gm{color:var(--mod-fg)}
+/* 自动换行时，行首缩进用 padding 表示，折下来的部分和这一行代码的开头对齐 */
+.ln .c-tx{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:var(--ind);padding-right:16px}
+html[data-wrap="off"] .ln .c-tx{flex:none;white-space:pre}
+.wrap-t{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);cursor:pointer}
+.tx-k{color:var(--tx-k)}.tx-s{color:var(--tx-s)}.tx-c{color:var(--muted);font-style:italic}.tx-a{color:var(--purple)}
+.inline{position:sticky;left:0;padding:8px 12px 8px 40px;background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font:14px/1.5 var(--sans)}
 .thread{border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .cm{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .avatar{width:24px;height:24px;border-radius:12px;flex-shrink:0;background:var(--purple);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
@@ -128,7 +177,7 @@ aside{flex:1 1 240px;min-width:0}
 .sug .del{background:var(--red-soft)}.sug .del span:first-child{color:var(--red)}
 .sug .ins{background:var(--green-soft)}.sug .ins span:first-child{color:var(--green-fg)}
 .reply{padding:8px 12px;background:var(--subtle)}
-.reply button{width:100%;text-align:left;font-size:13px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:text}
+.reply button{width:100%;text-align:left;font-size:13px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:text}
 .form .fh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 10px;background:var(--subtle);border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
 .form .fh .btn{margin-left:auto;min-height:28px;font-size:12px}
 .form .fh .btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
@@ -137,7 +186,7 @@ aside{flex:1 1 240px;min-width:0}
 .form textarea.code-in{font:12px/1.5 var(--mono);background:var(--green-soft)}
 .form .actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}
 .form .err{color:var(--red);font-size:12px;margin-right:auto}
-.side{flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.side{flex:0 0 320px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .panel{overflow:hidden}
 .panel h6{margin:0;font-size:12px;font-weight:600;color:var(--muted);padding:5px 10px;background:var(--subtle);border-bottom:1px solid var(--line)}
 .panel .pb{padding:8px 10px;font-size:12px}
@@ -167,12 +216,12 @@ aside{flex:1 1 240px;min-width:0}
 .tbl tr.new td{background:var(--green-soft)}
 .tbl td.chg{background:var(--hl);font-weight:600}
 .chips{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
-.chips button{font-size:12px;cursor:pointer;border-radius:6px;padding:2px 8px;min-height:28px;display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);background:#fff;color:var(--muted)}
+.chips button{font-size:12px;cursor:pointer;border-radius:6px;padding:2px 8px;min-height:28px;display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);background:var(--bg);color:var(--muted)}
 .chips button .n{font-family:var(--mono);color:var(--faint)}
 .chips button.seen{color:var(--fg)}
 .chips button.branch{border-style:dashed}
 .chips button.note{border-color:var(--hl-line)}
-.chips button .dot-changed{width:6px;height:6px;border-radius:3px;background:#BC4C00}
+.chips button .dot-changed{width:6px;height:6px;border-radius:3px;background:var(--changed-fg)}
 .chips button.cur{background:var(--hl);border-color:var(--hl-line);color:var(--fg);font-weight:600}
 .gate{padding:16px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center}
 .gate .dot{width:32px;height:32px;border-radius:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
@@ -200,7 +249,9 @@ const T = ZH ? {
   open: 'Open', merged: 'Merged', closed: 'Closed', conversation: '对话', files: '修改的文件', tour: '审核导览',
   how: ['这一页按<b>数据流动的顺序</b>排列 PR 的改动。', '每一项先显示外层：谁触发，走哪个入口，读写什么。',
     '点「单步调试」打开调试器。点「下一步」或按 → 键，执行一步。最后一步的按钮是「完成」。',
-    '左边显示当前行。右边显示数据流向、调用栈、变量和数据。黄色表示这一步变化的值，绿色表示这一步新增的行。',
+    '左边是现在的代码：黄色是这一步涉及的代码，▶ 是执行停住的那一行，红点是每一步的断点。行号旁边有绿线的行是这次新增的。',
+    '打开代码框上的「显示改动」，可以看到删除的旧代码。全部改动在「改动对照」中逐块审核。',
+    '右边显示数据流向、调用栈、变量和数据。黄色表示这一步变化的值，绿色表示这一步新增的行。',
     '鼠标移到代码行上，点行首的 + 添加评论。点「建议修改」，可以写修改后的代码。',
     '作者推了新 commit 后，代码变了的步骤标为「代码变了」，所在的项要重新勾「已看」。没变的步骤保留进度。'],
   terms: '术语', who: '谁触发', entry: '入口', external: '外部服务', data: '数据',
@@ -210,7 +261,7 @@ const T = ZH ? {
   flow: '数据流向', stack: '调用栈', vars: '变量', dataPanel: '数据', idle: '这一步没有跨系统的数据流动。',
   noVars: '这一步没有要看的变量。', noData: '这条流程到这一步还没有读写数据。', empty: '（空）',
   newFile: (n) => `新文件 · ${n} 行`, modFile: (a, d) => `修改 · +${a} −${d}`,
-  addAt: (n) => `在第 ${n} 行添加评论`, suggest: '± 建议修改', placeholder: '写下评论', sugLabel: (n) => `修改后的代码。这一段代码会替换第 ${n} 行。`,
+  addAt: (l) => `在${l}添加评论`, lineLabel: (n) => `第 ${n} 行`, showDiff: '显示改动', diffTitle: '改动对照', diffWhat: '按文件列出这个 PR 的全部改动，样式和 GitHub 相同。每个改动块标出它属于哪一步，点击可以跳过去。', hunkCount: (n) => `${n} 个改动块`, inStep: '属于', noStep: '不属于任何一步', oldLabel: (n) => `旧文件第 ${n} 行`, wrap: '自动换行', suggest: '± 建议修改', placeholder: '写下评论', sugLabel: (l) => `修改后的代码。这一段代码会替换${l}。`,
   cancel: '取消', submit: '添加单条评论', reply: '回复…', del: '删除', justNow: '刚刚', sugTitle: '建议修改',
   comments: (n) => `${n} 条评论`, skim: '略看：模型、DTO、查询和配置', skimWhat: '这些文件只定义数据结构、查询方法和配置。看名字、标签和一句话说明。',
   checks: '测试和自动核对', checksWhat: '测试文件附在对应的流程上。下面的文件由测试或脚本核对。删除的文件要确认没有其他代码引用。',
@@ -221,12 +272,15 @@ const T = ZH ? {
   gateOkText: (s) => s ? '状态检查“easy-pr-review”已经通过。' : '全部看完了。', gateBadText: (n) => `还有 ${n} 项没有看。`,
   statusOn: '状态检查：开启', local: '评论只保存在这个浏览器中。用 serve 打开时，评论会发到 GitHub。', synced: '已连接 GitHub。评论会发到 PR。',
   postFail: '评论没有发出去：',
+  theme: '外观', themes: { auto: '跟随系统', light: '浅色', dark: '深色' },
   changed: '代码变了', changedSteps: (n) => `${n} 步代码变了`,
 } : {
   open: 'Open', merged: 'Merged', closed: 'Closed', conversation: 'Conversation', files: 'Files changed', tour: 'Review tour',
   how: ['This page orders the changes of the PR <b>by the way the data moves</b>.', 'Each item first shows who triggers it, the entry point, and what it reads and writes.',
     'Click "Step through" to open the debugger. Click "Next" or press → to run one step. The last step shows "Done".',
-    'The left side shows the current line. The right side shows data flow, call stack, variables, and data. Yellow marks values that change in this step. Green marks rows that this step adds.',
+    'The left side shows the current code. Yellow marks the code of this step. ▶ marks the line where execution stops. Red dots are the breakpoints of the steps. A green bar next to the line number marks an added line.',
+    'Turn on "Show changes" above the code to see deleted lines. Review every change hunk by hunk in "All changes".',
+    'The right side shows data flow, call stack, variables, and data. Yellow marks values that change in this step. Green marks rows that this step adds.',
     'Move the pointer over a code line and click + to add a comment. Click "Suggest change" to write new code.',
     'After the author pushes a new commit, steps with changed code show "Code changed", and their item must be marked as viewed again. Steps without changes keep their progress.'],
   terms: 'Terms', who: 'Trigger', entry: 'Entry', external: 'External', data: 'Data',
@@ -236,7 +290,7 @@ const T = ZH ? {
   flow: 'Data flow', stack: 'Call stack', vars: 'Variables', dataPanel: 'Data', idle: 'No data moves between systems in this step.',
   noVars: 'No variables to show in this step.', noData: 'This flow has not read or written data yet.', empty: '(empty)',
   newFile: (n) => `New file · ${n} lines`, modFile: (a, d) => `Modified · +${a} −${d}`,
-  addAt: (n) => `Add a comment on line ${n}`, suggest: '± Suggest change', placeholder: 'Leave a comment', sugLabel: (n) => `New code. It replaces line ${n}.`,
+  addAt: (l) => `Add a comment on ${l}`, lineLabel: (n) => `line ${n}`, showDiff: 'Show changes', diffTitle: 'All changes', diffWhat: 'All changes of this PR by file, in the GitHub diff style. Each hunk shows which steps it belongs to. Click a step to go there.', hunkCount: (n) => `${n} hunks`, inStep: 'In', noStep: 'Not in any step', oldLabel: (n) => `old line ${n}`, wrap: 'Wrap lines', suggest: '± Suggest change', placeholder: 'Leave a comment', sugLabel: (l) => `New code. It replaces ${l}.`,
   cancel: 'Cancel', submit: 'Add single comment', reply: 'Reply…', del: 'Delete', justNow: 'just now', sugTitle: 'Suggested change',
   comments: (n) => `${n} comments`, skim: 'Skim: models, DTOs, queries, config', skimWhat: 'These files only define data, queries, and config. Check the names, tags, and the one-line summary.',
   checks: 'Tests and automatic checks', checksWhat: 'Tests belong to the flows. Tests or scripts check the files below. For deleted files, make sure no other code uses them.',
@@ -247,6 +301,7 @@ const T = ZH ? {
   gateOkText: (s) => s ? 'The "easy-pr-review" status check passed.' : 'You viewed every item.', gateBadText: (n) => `${n} items left.`,
   statusOn: 'Status check: on', local: 'Comments stay in this browser. Open the page with serve to post them to GitHub.', synced: 'Connected to GitHub. Comments go to the PR.',
   postFail: 'The comment was not posted: ',
+  theme: 'Appearance', themes: { auto: 'Sync with system', light: 'Light', dark: 'Dark' },
   changed: 'Code changed', changedSteps: (n) => `${n} steps changed`,
 };
 
@@ -306,38 +361,86 @@ function highlight(line) {
 // ---------- 条目 ----------
 const ITEMS = [];
 D.flows.forEach((f) => ITEMS.push({ id: f.id, kind: 'flow', title: f.title, flow: f }));
+if (D.hunks.some((f) => f.hunks.length)) ITEMS.push({ id: '_diff', kind: 'diff', title: T.diffTitle });
 if (D.skim && D.skim.length) ITEMS.push({ id: '_skim', kind: 'skim', title: T.skim });
 if (D.tests.length || D.auto.length || D.removed.length) ITEMS.push({ id: '_checks', kind: 'checks', title: T.checks });
 if (D.uncovered.length) ITEMS.push({ id: '_uncovered', kind: 'uncovered', title: T.uncoveredTitle });
 
+// 评论的 key：新文件一侧是 "文件:行号"，旧文件一侧是 "文件:L旧行号"
+function parseKey(key) {
+  const i = key.lastIndexOf(':');
+  const tail = key.slice(i + 1);
+  return { file: key.slice(0, i), side: tail[0] === 'L' ? 'LEFT' : 'RIGHT', line: Number(tail.replace('L', '')) };
+}
+
+// 删除的行按它后面那一行归组。返回旧行号所在的组，也就是它在新文件中的位置。
+function removedAt(file, old) {
+  for (const [at, group] of Object.entries((D.files[file] && D.files[file].removed) || {})) {
+    if (group[old] !== undefined) return { at: Number(at), text: group[old] };
+  }
+  return null;
+}
+
+function keyText(key) {
+  const { file, side, line } = parseKey(key);
+  const row = D.files[file] && D.files[file].lines[line];
+  if (side === 'RIGHT' && row) return row[1];
+  const removed = side === 'LEFT' && removedAt(file, line);
+  if (removed) return removed.text;
+  // 这一行不在任何一步的代码窗口中，到改动对照中找
+  for (const h of (D.hunks.find((x) => x.path === file) || { hunks: [] }).hunks) {
+    const r = h.rows.find((x) => (side === 'LEFT' ? x[1] : x[2]) === line);
+    if (r) return r[3];
+  }
+  return '';
+}
+
 function commentCount(flow) {
   let n = 0;
   for (const [key, list] of Object.entries(S.comments)) {
-    const i = key.lastIndexOf(':');
-    const file = key.slice(0, i), no = Number(key.slice(i + 1));
+    const { file, side, line } = parseKey(key);
+    const no = side === 'RIGHT' ? line : (removedAt(file, line) || { at: NaN }).at;
     if (flow.steps.some((s) => s.file === file && no >= s.start - 8 && no <= s.end + 8)) n += list.length;
   }
   return n;
 }
 
 // ---------- 调试器 ----------
+function lineHtml(cls, key, label, no, title, gm, text) {
+  const add = key ? `<button type="button" data-act="add" data-key="${esc(key)}" aria-label="${esc(T.addAt(label))}">+</button>` : '';
+  // 换行时保留缩进：去掉行首空白，用 padding 缩进同样的宽度
+  const lead = text.match(/^[ \t]*/)[0];
+  const indent = lead.replace(/\t/g, '    ').length;
+  return `<div class="${cls}"${cls.includes('cur') ? ' data-cur="1"' : ''}><span class="c-add">${add}</span><span class="c-bp"><i></i></span><span class="c-no"${title ? ` title="${esc(title)}"` : ''}>${no}</span><span class="c-gm">${gm}</span><span class="c-tx" style="--ind:${indent}ch">${highlight(text.slice(lead.length))}</span></div>`;
+}
+
 function codeLines(f, i) {
   const s = f.steps[i];
+  const at = s.line ?? s.start;
   const file = D.files[s.file];
-  const bps = new Set(f.steps.filter((x) => x.file === s.file).map((x) => x.start));
+  // 红点画在每一步停住的那一行
+  const bps = new Set(f.steps.filter((x) => x.file === s.file).map((x) => x.line ?? x.start));
   const nos = Object.keys(file.lines).map(Number).filter((n) => n >= s.start - 8 && n <= s.end + 8).sort((a, b) => a - b);
+  const diff = diffOn();
+  const removedRows = (no) => !diff ? '' : Object.entries((file.removed || {})[no] || {}).map(([old, text]) => {
+    const key = `${s.file}:L${old}`;
+    return lineHtml('ln del', key, T.oldLabel(old), '', T.oldLabel(old), '−', text) + threadHtml(key, T.oldLabel(old), text);
+  }).join('');
   let html = '', prev = null;
   for (const no of nos) {
     // 不连续的行之间画一个省略行
     if (prev !== null && no !== prev + 1) html += '<div class="ln gap"><span class="c-add"></span><span class="c-bp"></span><span class="c-no"></span><span class="c-gm"></span><span class="c-tx">⋯</span></div>';
     prev = no;
+    html += removedRows(no);
     const [mark, text, commentable] = file.lines[no];
-    const hl = no >= s.start && no <= s.end;
-    const cls = ['ln', hl ? 'hl' : mark === '+' ? 'add' : '', no === s.start ? 'first' : '', bps.has(no) ? 'bp' : ''].join(' ');
-    const add = commentable ? `<button type="button" data-act="add" data-key="${esc(s.file + ':' + no)}" aria-label="${esc(T.addAt(no))}">+</button>` : '';
-    html += `<div class="${cls}" ${hl && no === s.start ? 'data-cur="1"' : ''}><span class="c-add">${add}</span><span class="c-bp"><i></i></span><span class="c-no">${no}</span><span class="c-gm">${no === s.start ? '▶' : mark === '+' ? '+' : ''}</span><span class="c-tx">${highlight(text)}</span></div>`;
-    html += threadHtml(s.file, no, text);
+    const added = mark === '+';
+    const cls = ['ln', no === at ? 'cur' : no >= s.start && no <= s.end ? 'hl' : added && diff ? 'add' : '', added && !diff ? 'new' : '', bps.has(no) ? 'bp' : ''].join(' ');
+    const key = commentable ? `${s.file}:${no}` : '';
+    html += lineHtml(cls, key, T.lineLabel(no), no, '', no === at ? '▶' : added && diff ? '+' : '', text);
+    if (key) html += threadHtml(key, T.lineLabel(no), text);
   }
+  // 文件末尾删除的行
+  if (prev !== null) html += removedRows(prev + 1);
   return html;
 }
 
@@ -346,8 +449,7 @@ function splitSuggestion(body) {
   return m ? { text: body.replace(m[0], '').trim(), sug: m[1] } : { text: body, sug: null };
 }
 
-function threadHtml(file, no, lineText) {
-  const key = file + ':' + no;
+function threadHtml(key, label, lineText) {
   const list = S.comments[key] || [];
   const drafting = S.draft && S.draft.key === key;
   let html = '';
@@ -368,10 +470,10 @@ function threadHtml(file, no, lineText) {
   if (drafting) {
     const d = S.draft;
     html += `<div class="inline"><div class="thread form">
-      <div class="fh"><span>${T.addAt(no)}</span><button type="button" class="btn" data-act="sug" aria-pressed="${d.sug}">${T.suggest}</button></div>
+      <div class="fh"><span>${T.addAt(label)}</span><button type="button" class="btn" data-act="sug" aria-pressed="${d.sug}">${T.suggest}</button></div>
       <div class="fb">
         <textarea rows="3" id="draft-body" placeholder="${T.placeholder}" aria-label="${T.placeholder}">${esc(d.body)}</textarea>
-        ${d.sug ? `<span class="muted" style="font-size:12px">${T.sugLabel(no)}</span><textarea rows="2" id="draft-code" class="code-in" aria-label="${T.sugTitle}">${esc(d.code)}</textarea>` : ''}
+        ${d.sug ? `<span class="muted" style="font-size:12px">${T.sugLabel(label)}</span><textarea rows="2" id="draft-code" class="code-in" aria-label="${T.sugTitle}">${esc(d.code)}</textarea>` : ''}
         <div class="actions"><span class="err" id="draft-err">${esc(d.error || '')}</span>
           <button type="button" class="btn" data-act="cancel">${T.cancel}</button>
           <button type="button" class="btn primary" data-act="submit" id="draft-submit" ${!d.body.trim() && !d.sug ? 'disabled' : ''}>${T.submit}</button></div>
@@ -433,7 +535,7 @@ function debuggerHtml(f) {
     </div>
     <div class="dbg-main">
       <div class="box code">
-        <div class="tab"><span class="fn">${esc(s.file)}</span><span class="tag ${file.isNew ? '' : 'mod'}">${file.isNew ? T.newFile(file.additions) : T.modFile(file.additions, file.deletions)}</span></div>
+        <div class="tab"><span class="fn">${esc(s.file)}</span><span class="tag ${file.isNew ? '' : 'mod'}">${file.isNew ? T.newFile(file.additions) : T.modFile(file.additions, file.deletions)}</span><label class="wrap-t"><input type="checkbox" data-act="diff" ${diffOn() ? 'checked' : ''}>${T.showDiff}</label><label class="wrap-t" style="margin-left:8px"><input type="checkbox" data-act="wrap" ${wrap() ? 'checked' : ''}>${T.wrap}</label></div>
         <div class="lines" data-lines="${esc(f.id)}">${codeLines(f, i)}</div>
       </div>
       <div class="side">
@@ -464,6 +566,18 @@ function itemHtml(it) {
       <div class="files">${f.files.map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
     more = open ? T.collapse : T.debug(f.steps.length);
     if (open) inner = debuggerHtml(f);
+  } else if (it.kind === 'diff') {
+    trig = T.hunkCount(D.hunks.reduce((n, f) => n + f.hunks.length, 0));
+    outer = `<p>${T.diffWhat}</p>`;
+    more = open ? T.hide : T.list;
+    if (open) inner = D.hunks.map((f) => `<div class="box file-diff"><div class="fd-h">${esc(f.path)}</div>${f.hunks.map((h) => `<div class="hunk">
+      <div class="hunk-h"><span>${esc(h.header)}</span><span>· ${h.steps.length ? T.inStep : T.noStep}</span>${h.steps.map((x) => `<button type="button" data-act="gostep" data-flow="${esc(x.flow)}" data-n="${x.n}">${esc(x.title)} · ${x.n + 1}</button>`).join('')}</div>
+      <div class="lines diff">${h.rows.map(([type, oldNo, newNo, text]) => {
+        const key = type === '-' ? `${f.path}:L${oldNo}` : `${f.path}:${newNo}`;
+        const label = type === '-' ? T.oldLabel(oldNo) : T.lineLabel(newNo);
+        const cls = type === '-' ? 'ln del' : type === '+' ? 'ln add' : 'ln';
+        return lineHtml(cls, key, label, type === '-' ? '' : newNo, type === '-' ? label : '', type === ' ' ? '' : type === '-' ? '−' : '+', text) + threadHtml(key, label, text);
+      }).join('')}</div></div>`).join('')}</div>`).join('');
   } else if (it.kind === 'skim') {
     trig = `${D.skim.reduce((n, r) => n + r.files.length, 0)} files`;
     outer = `<p>${T.skimWhat}</p>`;
@@ -496,7 +610,10 @@ function render() {
   const stateColor = { open: 'var(--green)', merged: 'var(--purple)', closed: 'var(--red)' }[p.state] || 'var(--green)';
   const html = `
   <header>
-    <div class="muted"><a href="https://github.com/${esc(p.owner)}/${esc(p.repo)}">${esc(p.owner)} / ${esc(p.repo)}</a></div>
+    <div class="top-row">
+      <div class="muted"><a href="https://github.com/${esc(p.owner)}/${esc(p.repo)}">${esc(p.owner)} / ${esc(p.repo)}</a></div>
+      <label class="theme">${T.theme}<select data-act="theme">${['auto', 'light', 'dark'].map((v) => `<option value="${v}" ${theme() === v ? 'selected' : ''}>${T.themes[v]}</option>`).join('')}</select></label>
+    </div>
     <h1>${esc(p.title)} <span class="num">#${p.number}</span></h1>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px" class="muted">
       <span class="state" style="background:${stateColor}">${T[p.state] || p.state}</span>
@@ -574,11 +691,10 @@ function setDone(id, on) {
 async function submitDraft() {
   const d = S.draft;
   const body = d.body.trim() + (d.sug ? `\n\n\`\`\`suggestion\n${d.code}\n\`\`\`` : '');
-  const i = d.key.lastIndexOf(':');
-  const file = d.key.slice(0, i), line = Number(d.key.slice(i + 1));
+  const { file, side, line } = parseKey(d.key);
   let comment;
   if (SERVE) {
-    const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, body }) });
+    const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, side, body }) });
     const data = await res.json();
     if (!res.ok) {
       d.error = T.postFail + data.error;
@@ -600,8 +716,8 @@ async function loadComments() {
   try {
     const list = await (await fetch('/api/comments', { headers: API_HEADERS })).json();
     for (const c of list) {
-      if (c.side !== 'RIGHT' || !c.line) continue;
-      (S.comments[`${c.path}:${c.line}`] ||= []).push({ id: c.id, author: c.author, body: c.body, when: new Date(c.createdAt).toLocaleString(), url: c.url });
+      if (!c.line) continue;
+      (S.comments[c.side === 'LEFT' ? `${c.path}:L${c.line}` : `${c.path}:${c.line}`] ||= []).push({ id: c.id, author: c.author, body: c.body, when: new Date(c.createdAt).toLocaleString(), url: c.url });
     }
     render();
   } catch {}
@@ -638,6 +754,14 @@ document.addEventListener('click', (e) => {
   else if (act === 'next') go(el.dataset.flow, (S.pos[el.dataset.flow] || 0) + 1);
   else if (act === 'restart') go(el.dataset.flow, 0);
   else if (act === 'go') go(el.dataset.flow, Number(el.dataset.n));
+  else if (act === 'gostep') {
+    // 从改动对照跳到对应的步骤
+    const id = el.dataset.flow;
+    S.open[id] = true;
+    S.done[id] = null;
+    go(id, Number(el.dataset.n));
+    document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });
+  }
   else if (act === 'finish') setDone(el.dataset.flow, true);
   else if (act === 'add') {
     S.draft = { key: el.dataset.key, body: '', code: '', sug: false, focus: true };
@@ -646,8 +770,7 @@ document.addEventListener('click', (e) => {
     S.draft.sug = !S.draft.sug;
     // 打开建议修改时，先填上这一行原来的代码
     if (S.draft.sug) {
-      const i = S.draft.key.lastIndexOf(':');
-      S.draft.code = D.files[S.draft.key.slice(0, i)].lines[S.draft.key.slice(i + 1)][1];
+      S.draft.code = keyText(S.draft.key);
     }
     render();
   } else if (act === 'cancel') {
@@ -661,7 +784,43 @@ document.addEventListener('click', (e) => {
   }
 });
 
+// 调试器默认只显示现在的代码；打开后显示新增和删除。设置对所有审核页生效。
+function diffOn() {
+  try { return localStorage.getItem('epr:diff') === 'on'; } catch { return false; }
+}
+
+function setDiff(on) {
+  try { localStorage.setItem('epr:diff', on ? 'on' : 'off'); } catch {}
+  render();
+}
+
+// 自动换行默认开启。设置对所有审核页生效。
+function wrap() {
+  try { return localStorage.getItem('epr:wrap') !== 'off'; } catch { return true; }
+}
+
+function setWrap(on) {
+  try { localStorage.setItem('epr:wrap', on ? 'on' : 'off'); } catch {}
+  if (on) delete document.documentElement.dataset.wrap;
+  else document.documentElement.dataset.wrap = 'off';
+}
+
+// 外观设置对所有审核页生效，所以不放在某个 PR 的进度中
+function theme() {
+  try { return localStorage.getItem('epr:theme') || 'auto'; } catch { return 'auto'; }
+}
+
+function setTheme(value) {
+  try { localStorage.setItem('epr:theme', value); } catch {}
+  // auto 时去掉 data-theme，CSS 按系统设置选择颜色
+  if (value === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = value;
+}
+
 document.addEventListener('change', (e) => {
+  if (e.target.dataset.act === 'theme') setTheme(e.target.value);
+  if (e.target.dataset.act === 'wrap') setWrap(e.target.checked);
+  if (e.target.dataset.act === 'diff') setDiff(e.target.checked);
   if (e.target.dataset.act === 'viewed') setDone(e.target.dataset.id, e.target.checked);
 });
 

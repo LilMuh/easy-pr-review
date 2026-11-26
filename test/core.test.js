@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parsePatch } from '../src/diff.js';
+import { parsePatch, parseHunks } from '../src/diff.js';
 import http from 'node:http';
 import { classify, globToRegex, mergeRules } from '../src/classify.js';
 import { fixStep, coverage, buildPage, renderHtml } from '../src/build.js';
@@ -27,6 +27,14 @@ test('parsePatch 返回新增行、可以评论的行和新增块', () => {
   assert.deepEqual([...d.added], [2, 3, 5, 13]);
   assert.deepEqual([...d.commentable].sort((a, b) => a - b), [1, 2, 3, 4, 5, 12, 13, 14]);
   assert.deepEqual(d.blocks, [{ start: 2, end: 3 }, { start: 5, end: 5 }, { start: 13, end: 13 }]);
+  // 删除的 e 是旧文件第 3 行，画在新文件第 5 行（f）的前面
+  assert.deepEqual(d.removed, [{ before: 5, old: 3, text: 'e' }]);
+});
+
+test('parseHunks 给每一行带上旧行号和新行号', () => {
+  const [first, second] = parseHunks(PATCH);
+  assert.deepEqual(first.rows, [[' ', 1, 1, 'a'], ['+', null, 2, 'b'], ['+', null, 3, 'c'], [' ', 2, 4, 'd'], ['-', 3, null, 'e'], ['+', null, 5, 'f']]);
+  assert.deepEqual(second.rows.map((r) => r[0]), [' ', '+', ' ']);
 });
 
 test('globToRegex 支持 ** 和 *', () => {
@@ -74,8 +82,11 @@ test('parsePrUrl 拆出 owner、repo 和编号', () => {
 
 test('fixStep 用 anchor 校正偏了的行号', () => {
   const lines = ['a', 'b', 'def send():', '  x = 1', '  return x'];
-  const step = { start: 1, end: 3, anchor: 'def send():' };
-  assert.deepEqual(fixStep(step, lines), { ...step, start: 3, end: 5, moved: 2 });
+  const step = { start: 1, end: 3, line: 2, anchor: 'def send():' };
+  // line 和 start 一起移动，仍然停在范围中的第 2 行
+  assert.deepEqual(fixStep(step, lines), { ...step, start: 3, end: 5, line: 4, moved: 2 });
+  // 没有 line 时停在 start
+  assert.equal(fixStep({ start: 3, end: 5, anchor: 'def send():' }, lines).line, 3);
   assert.equal(fixStep({ start: 1, end: 1, anchor: 'nothing' }, lines).missing, true);
 });
 

@@ -54,8 +54,8 @@ export async function serve(page, { port = 4173, status = false } = {}) {
         return send(res, 200, await fetchReviewComments(pr));
       }
       if (req.method === 'POST' && req.url === '/api/comments') {
-        const { path, line, body } = await readBody(req);
-        return send(res, 200, await postReviewComment(pr, { path, line, body }));
+        const { path, line, side, body } = await readBody(req);
+        return send(res, 200, await postReviewComment(pr, { path, line, side: side === 'LEFT' ? 'LEFT' : 'RIGHT', body }));
       }
       // 只接受“全部看完”这一种状态，页面不能把检查改回其他状态
       if (req.method === 'POST' && req.url === '/api/status' && status) {

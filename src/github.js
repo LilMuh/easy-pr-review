@@ -78,11 +78,12 @@ export async function fetchReviewComments({ owner, repo, number }) {
 }
 
 /** 在 PR 的一行上发一条评论。行必须在 diff 中。 */
-export async function postReviewComment(pr, { path, line, body }) {
-  const payload = JSON.stringify({ body, commit_id: pr.headSha, path, line, side: 'RIGHT' });
+export async function postReviewComment(pr, { path, line, side = 'RIGHT', body }) {
+  // RIGHT 是新文件一侧，line 是 head 上的行号；LEFT 是旧文件一侧，line 是旧文件的行号
+  const payload = JSON.stringify({ body, commit_id: pr.headSha, path, line, side });
   const out = await gh(['api', '-X', 'POST', `repos/${pr.owner}/${pr.repo}/pulls/${pr.number}/comments`, '--input', '-'], payload);
   const c = JSON.parse(out);
-  return { id: c.id, path: c.path, line: c.line, author: c.user.login, body: c.body, createdAt: c.created_at, url: c.html_url };
+  return { id: c.id, path: c.path, line: c.line, side: c.side, author: c.user.login, body: c.body, createdAt: c.created_at, url: c.html_url };
 }
 
 /** 在 head commit 上设置状态检查。 */
