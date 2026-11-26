@@ -20,6 +20,8 @@ const HELP = `用法：
   ANTHROPIC_API_KEY      Claude API key。设为 null 时，AI 这一步交给 Claude Code
   EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5`;
 
+// 把命令行参数拆成位置参数 _ 和选项。--x 后面有值时，x 取这个值。--x 后面没有值时，x 为 true。
+// Split the arguments into positional arguments (_) and options. If a value follows --x, x gets that value. If no value follows --x, x is true.
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -37,11 +39,14 @@ function parseArgs(argv) {
 
 function loadEnv() {
   // 先读当前目录的 .env，再读工具目录的 .env；已经设置的变量不覆盖
+  // Read .env in the current directory first, then .env in the tool directory. Variables that are already set do not change.
   for (const file of [path.resolve('.env'), path.join(ROOT, '.env')]) {
     if (fs.existsSync(file)) process.loadEnvFile(file);
   }
 }
 
+// render 命令：生成审核页，然后打印问题和覆盖检查的结果。
+// The render command: write the review page, then print the problems and the coverage result.
 function render(dir, { flows, out } = {}) {
   const flowsPath = flows || path.join(dir, 'flows.json');
   if (!fs.existsSync(flowsPath)) throw new Error(`没有 ${flowsPath}。先运行 analyze，或用 Claude Code 写出这个文件。`);
@@ -62,6 +67,8 @@ function render(dir, { flows, out } = {}) {
   return { page, problems };
 }
 
+// serve 命令：启动本地服务，然后打印审核页的地址。
+// The serve command: start the local server, then print the address of the review page.
 async function startServer(dir, args) {
   const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
   const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
@@ -69,6 +76,8 @@ async function startServer(dir, args) {
   console.log(args.status ? '状态检查已经设为没有通过。全部看完后，页面把它设为通过。' : '按 Ctrl+C 停止。');
 }
 
+// 按第一个位置参数选择命令。
+// Select the command from the first positional argument.
 async function main() {
   loadEnv();
   const args = parseArgs(process.argv.slice(2));
@@ -83,6 +92,8 @@ async function main() {
     console.log(`flows.json 已经写出。模型 ${model}，输入 ${usage.input_tokens} tokens，输出 ${usage.output_tokens} tokens。`);
   } else if (cmd === 'render') {
     const { problems, page } = render(target, { flows: args.flows, out: args.out });
+    // 有问题或覆盖检查没有通过时，退出码是 2。脚本用退出码判断结果。
+    // Exit code 2 means problems or uncovered code. Scripts use the exit code to check the result.
     if (problems.length || page.uncovered.length) process.exitCode = 2;
   } else if (cmd === 'serve') {
     await startServer(target, args);
@@ -90,6 +101,7 @@ async function main() {
     const dir = await prepare(target, { lang, rulesPath: args.rules });
     console.log(`上下文包：${dir}`);
     // 没有 API key 时，AI 这一步交给 Claude Code
+    // Without an API key, Claude Code does the AI step.
     if (!hasApiKey()) {
       console.log('ANTHROPIC_API_KEY 是 null，所以 AI 这一步交给 Claude Code。');
       console.log(`在 Claude Code 中打开这个仓库，然后输入：/review-pr ${target}`);
@@ -101,11 +113,15 @@ async function main() {
     if (args.serve) await startServer(dir, args);
   } else {
     console.log(HELP);
+    // 没有命令时，退出码是 0。命令不认识时，退出码是 1。
+    // Exit code 0 means no command. Exit code 1 means an unknown command.
     process.exitCode = cmd ? 1 : 0;
   }
 }
 
 main().catch((e) => {
+  // gh 失败时，错误信息在 e.stderr 中。
+  // When gh fails, the error text is in e.stderr.
   console.error(e.stderr || e.message || e);
   process.exit(1);
 });

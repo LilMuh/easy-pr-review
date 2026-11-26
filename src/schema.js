@@ -1,8 +1,13 @@
 // flows.json 的格式。API 路线用它约束输出；Claude Code 路线按它手写。所有对象都关闭额外字段，字段全部必填。
+// The format of flows.json. The API route uses it to limit the output. The Claude Code route writes the file by hand with it. No object allows extra fields, and all fields are required.
 
+// str 和 strs 是字符串和字符串数组的简写。
+// str and strs are short forms for a string and an array of strings.
 const str = { type: 'string' };
 const strs = { type: 'array', items: str };
 
+// 生成一个对象的 schema：全部字段必填，不允许额外字段。
+// Make an object schema. All fields are required. Extra fields are not allowed.
 function obj(properties) {
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 }

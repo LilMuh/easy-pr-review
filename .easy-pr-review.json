@@ -10,6 +10,7 @@
     "skim": [
       { "path": "**/*.md" },
       { "path": "src/schema.js" },
+      { "path": "template/review.html" },
       { "path": "**/*.json" },
       { "path": ".env.example" },
       { "path": ".gitignore" }

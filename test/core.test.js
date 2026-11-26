@@ -28,6 +28,7 @@ test('parsePatch 返回新增行、可以评论的行和新增块', () => {
   assert.deepEqual([...d.commentable].sort((a, b) => a - b), [1, 2, 3, 4, 5, 12, 13, 14]);
   assert.deepEqual(d.blocks, [{ start: 2, end: 3 }, { start: 5, end: 5 }, { start: 13, end: 13 }]);
   // 删除的 e 是旧文件第 3 行，画在新文件第 5 行（f）的前面
+  // The deleted e is old line 3. It shows above new line 5 (f).
   assert.deepEqual(d.removed, [{ before: 5, old: 3, text: 'e' }]);
 });
 
@@ -58,10 +59,20 @@ test('classify 识别 Python 和 Go 的测试文件', () => {
   }
 });
 
+test('classify 把样式和界面文字归到 skim', () => {
+  for (const p of ['a.css', 'web/b.scss', 'web/c.less', 'messages.zh.xlf', 'src/i18n/zh.json', 'web/src/locales/zh.json', 'src/i18n.ts']) {
+    assert.equal(classify({ path: p, status: 'added' }, ''), 'skim', p);
+  }
+  // test 排在 skim 前面
+  // test comes before skim.
+  assert.equal(classify({ path: 'src/i18n.test.js', status: 'added' }, ''), 'test');
+});
+
 test('mergeRules 让仓库规则和默认规则同时生效', () => {
   const rules = mergeRules({ tiers: { skim: [{ path: 'schemas/**' }] } });
   assert.equal(classify({ path: 'schemas/order.py', status: 'added' }, '', rules), 'skim');
   // 仓库没写 test 规则，默认的 test 规则仍然生效
+  // The repository has no test rules, but the default test rules still apply.
   assert.equal(classify({ path: 'src/OrderTest.java', status: 'added' }, '', rules), 'test');
 });
 
@@ -84,8 +95,10 @@ test('fixStep 用 anchor 校正偏了的行号', () => {
   const lines = ['a', 'b', 'def send():', '  x = 1', '  return x'];
   const step = { start: 1, end: 3, line: 2, anchor: 'def send():' };
   // line 和 start 一起移动，仍然停在范围中的第 2 行
+  // line moves with start and stays on line 2 of the range.
   assert.deepEqual(fixStep(step, lines), { ...step, start: 3, end: 5, line: 4, moved: 2 });
   // 没有 line 时停在 start
+  // Without line, the stop is at start.
   assert.equal(fixStep({ start: 3, end: 5, anchor: 'def send():' }, lines).line, 3);
   assert.equal(fixStep({ start: 1, end: 1, anchor: 'nothing' }, lines).missing, true);
 });
@@ -122,6 +135,14 @@ test('buildPage 和 renderHtml 生成审核页', () => {
   const html = renderHtml(page);
   assert.ok(html.includes('return \\"$&\\"'));
   assert.ok(!html.includes('/*__DATA__*/'));
+});
+
+test('renderHtml 把样式和脚本内联，输出单个文件', () => {
+  const html = renderHtml(fixture('def f():\n    return 1\n'));
+  assert.ok(!/<link[^>]*href/i.test(html));
+  assert.ok(!/<script[^>]*src/i.test(html));
+  assert.ok(html.includes('const T = ZH ?'));
+  assert.ok(html.includes('loadComments();'));
 });
 
 function fixture(code) {
@@ -172,6 +193,7 @@ test('serve 拒绝别的 Host 和没有 token 的请求', async () => {
     assert.equal((await request(port, { host: `127.0.0.1:${port}`, path: '/api/status' })).status, 403);
     assert.equal((await request(port, { host: `127.0.0.1:${port}`, token: 'wrong', path: '/api/status' })).status, 403);
     // token 和 Host 都对，但没有开启 status，所以返回 404
+    // The token and Host are correct, but status is off, so the result is 404.
     assert.equal((await request(port, { host: `localhost:${port}`, token, path: '/api/status' })).status, 404);
   } finally {
     server.close();
