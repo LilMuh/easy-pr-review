@@ -9,6 +9,8 @@ import { classify, globToRegex, mergeRules } from '../src/classify.js';
 import { fixStep, coverage, buildPage, renderHtml } from '../src/build.js';
 import { parsePrUrl } from '../src/github.js';
 import { serve } from '../src/server.js';
+import { resolveLanguage, normalizeLang, langInfo } from '../src/language.js';
+import { instructions, context } from '../src/prepare.js';
 
 const PATCH = `@@ -1,3 +1,5 @@
  a
@@ -141,20 +143,21 @@ test('renderHtml 把样式和脚本内联，输出单个文件', () => {
   const html = renderHtml(fixture('def f():\n    return 1\n'));
   assert.ok(!/<link[^>]*href/i.test(html));
   assert.ok(!/<script[^>]*src/i.test(html));
-  assert.ok(html.includes('const T = ZH ?'));
+  assert.ok(html.includes('const UI = {'));
   assert.ok(html.includes('loadComments();'));
 });
 
-function fixture(code) {
+function fixture(code, setup = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-'));
   fs.mkdirSync(path.join(dir, 'src'));
   fs.writeFileSync(path.join(dir, 'src', 'a.py'), code);
   fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({
-    lang: 'zh', owner: 'o', repo: 'r', number: 1, url: 'https://github.com/o/r/pull/1', state: 'open',
+    lang: 'zh_CN', owner: 'o', repo: 'r', number: 1, url: 'https://github.com/o/r/pull/1', state: 'open',
     title: 't', author: 'u', headRef: 'h', baseRef: 'main', headSha: 'abc1234',
     files: [{ path: 'a.py', status: 'added', additions: 2, deletions: 0, tier: 'detail', patch: '', added: [1, 2], commentable: [1, 2], blocks: [{ start: 1, end: 2 }] }],
   }));
   const step = { file: 'a.py', start: 1, end: 2, anchor: 'def f():', title: 's', text: 't', kind: 'normal', stack: [], vars: [], move: { from: '', to: '', payload: '' }, data: [] };
+  setup(dir);
   return buildPage(dir, { terms: [], actors: [], map: [], skim: [], flows: [{ id: 'f', title: 'F', trigger: 'x', what: 'w', chain: [], files: [], steps: [step] }] }).page;
 }
 
@@ -166,6 +169,8 @@ test('指纹只在代码变了时变化', () => {
   assert.notEqual(a.flows[0].steps[0].fp, c.flows[0].steps[0].fp);
   assert.notEqual(a.flows[0].fp, c.flows[0].fp);
   assert.ok(a.itemFps._skim && a.itemFps._checks);
+  assert.equal(a.lang, 'zh_CN');
+  assert.equal(a.htmlLang, 'zh-CN');
 });
 
 function request(port, { host, token, path: p = '/' }) {
@@ -198,4 +203,80 @@ test('serve 拒绝别的 Host 和没有 token 的请求', async () => {
   } finally {
     server.close();
   }
+});
+
+test('resolveLanguage 读 language 的值', () => {
+  assert.equal(resolveLanguage(undefined), 'zh_CN');
+  assert.equal(resolveLanguage(''), 'zh_CN');
+  assert.equal(resolveLanguage('en_US'), 'en_US');
+  assert.equal(resolveLanguage('zh_TW'), 'zh_TW');
+  assert.equal(resolveLanguage('ja_JP'), 'ja_JP');
+  assert.throws(() => resolveLanguage('fr'), /语言_地区/);
+  assert.throws(() => resolveLanguage('zh-TW'), /语言_地区/);
+});
+
+test('旧的 lang 值按新的值处理', () => {
+  assert.equal(normalizeLang('zh'), 'zh_CN');
+  assert.equal(normalizeLang('en'), 'en_US');
+  assert.equal(normalizeLang('en_US'), 'en_US');
+});
+
+test('instructions 和 context 按语言选文字', () => {
+  assert.notEqual(instructions('en_US'), instructions('zh_CN'));
+  assert.equal(instructions('zh'), instructions('zh_CN'));
+  const meta = { url: 'u', title: 't', body: '', files: [], lang: 'en_US' };
+  assert.ok(!/[\u4e00-\u9fff]/.test(context(meta, os.tmpdir())));
+});
+
+test('buildPage 读 codereview.json，没有时为 null', () => {
+  const page = fixture('def f():\n    return 1\n');
+  assert.equal(page.codereview, null);
+});
+
+test('buildPage 把 codereview.json 合进页面数据', () => {
+  const finding = { id: 'c1', file: 'a.py', line: 2, code: 'return 1', severity: 'high', category: 'bug', title: 't', reason: 'r', fix: 'f', thoughts: '' };
+  const doc = { headSha: 'abc1234', hidden: [], review: { findings: [finding] }, critique: { verdicts: [], summary: '' } };
+  const page = fixture('def f():\n    return 1\n', (dir) => fs.writeFileSync(path.join(dir, 'codereview.json'), JSON.stringify(doc)));
+  assert.equal(page.codereview.findings[0].id, 'c1');
+  assert.deepEqual(page.codereview.findings[0].step, { flow: 'f', n: 0 });
+});
+
+test('renderHtml 转义代码审查中的 HTML', () => {
+  const page = fixture('def f():\n    return 1\n');
+  page.codereview = { summary: '', counts: { keep: 1, doubt: 0, reject: 0 }, hidden: [], inputs: ['a', 'b'],
+    findings: [{ id: 'c1', title: '</script><b>x', verdict: 'keep', critique: null, snippet: [], step: null }] };
+  const html = renderHtml(page);
+  assert.ok(!html.includes('</script><b>x'));
+});
+
+test('langInfo 给出提示词文件、html lang 和语言名', () => {
+  assert.deepEqual(langInfo('zh_TW'), { file: 'zh', html: 'zh-TW', name: '繁體中文（台灣用語）', builtinUi: false });
+  assert.deepEqual(langInfo('zh_CN'), { file: 'zh', html: 'zh-CN', name: '简体中文', builtinUi: true });
+  assert.deepEqual(langInfo('fr_FR'), { file: 'en', html: 'fr-FR', name: 'fr_FR', builtinUi: false });
+});
+
+test('instructions 要求 AI 用设置的语言写', () => {
+  assert.ok(instructions('zh_TW').trim().endsWith('全部文字用繁體中文（台灣用語）写。'));
+  assert.ok(instructions('zh_TW').startsWith(fs.readFileSync(new URL('../prompts/instructions.zh.md', import.meta.url), 'utf8').slice(0, 20)));
+  assert.ok(instructions('ja_JP').includes('Write all text in 日本語.'));
+});
+
+test('没有翻译时，zh_TW 的页面用简体界面', () => {
+  const page = fixture('def f():\n    return 1\n', (dir) => {
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, 'pr.json'), 'utf8'));
+    fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({ ...meta, lang: 'zh_TW' }));
+  });
+  assert.equal(page.lang, 'zh_TW');
+  assert.equal(page.htmlLang, 'zh-TW');
+  assert.equal(page.uiText, null);
+});
+
+test('renderHtml 把界面翻译内联在 i18n.js 前面', () => {
+  const page = fixture('def f():\n    return 1\n');
+  page.uiText = "{ tour: '審核導覽 </script>' }";
+  const html = renderHtml(page);
+  assert.ok(html.indexOf('const UI_T = {') < html.indexOf('const UI = {'));
+  assert.ok(!html.includes('審核導覽 </script>'));
+  assert.ok(!/<script[^>]*src/i.test(html));
+  assert.ok(!html.includes('"uiText"'));
 });

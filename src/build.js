@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseHunks } from './diff.js';
+import { langInfo, normalizeLang } from './language.js';
+import { readCachedUi } from './translate.js';
+import { codeReviewPage } from './codereview-page.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -183,12 +186,21 @@ export function buildPage(dir, flowsDoc) {
 
   // 列出一个级别中没有删除的文件。
   // List the files of one tier that are not deleted.
+  // 代码审查的结果。没有 codereview.json 时为 null。
+  // The code review results. null when there is no codereview.json.
+  const reviewFile = path.join(dir, 'codereview.json');
+  const reviewDoc = fs.existsSync(reviewFile) ? JSON.parse(fs.readFileSync(reviewFile, 'utf8')) : null;
+
   const list = (tier) => meta.files.filter((f) => f.tier === tier && f.status !== 'removed')
     .map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions }));
 
   return {
     page: {
-      lang: meta.lang,
+      lang: normalizeLang(meta.lang),
+      htmlLang: langInfo(meta.lang).html,
+      // 界面文字的翻译。zh_CN、en_US 和没有翻译的语言为 null。
+      // The interface translation. null for zh_CN, en_US, and languages without a translation.
+      uiText: readCachedUi(normalizeLang(meta.lang), path.join(path.dirname(dir), '_ui')),
       pr: {
         owner: meta.owner, repo: meta.repo, number: meta.number, url: meta.url, state: meta.state,
         title: meta.title, author: meta.author, headRef: meta.headRef, baseRef: meta.baseRef,
@@ -206,6 +218,7 @@ export function buildPage(dir, flowsDoc) {
       files,
       itemFps,
       hunks,
+      codereview: codeReviewPage(reviewDoc, meta, sources, flows),
     },
     problems,
   };
@@ -220,11 +233,16 @@ const read = (name) => fs.readFileSync(path.join(ROOT, 'template', name), 'utf8'
  * Put the data, styles, and scripts into the template. Return one HTML file.
  */
 export function renderHtml(page, mode = {}) {
-  const data = JSON.stringify({ ...page, mode }).replace(/</g, '\\u003c');
+  const { uiText, ...rest } = page;
+  const data = JSON.stringify({ ...rest, mode }).replace(/</g, '\\u003c');
+  // 界面翻译是 JS 代码，不能放进 JSON，所以单独放在 i18n.js 前面的 <script> 中。
+  // The interface translation is JS code and cannot go in the JSON, so it goes in its own <script> before i18n.js.
+  const ui = uiText ? `<script>\nconst UI_T = ${uiText.replace(/<\/script/gi, '<\\/script')};\n</script>\n` : '';
   // 用函数替换，避免数据中的 $& 之类被当成替换模式
   // A function as the replacement prevents $& and similar text in the data from acting as a replacement pattern.
   return read('review.html')
     .replace('/*__DATA__*/null', () => data)
+    .replace('<script src="i18n.js"></script>', (tag) => ui + tag)
     .replace('<link rel="stylesheet" href="review.css">', () => `<style>\n${read('review.css')}</style>`)
     // 脚本中的 </script 会提前结束 <script>，所以转义
     // </script in a script ends the <script> too early, so escape it.
