@@ -285,3 +285,20 @@ test('代码审查的卡片用评论线程的排版', () => {
   const html = renderHtml(fixture('def f():\n    return 1\n'));
   for (const cls of ['cr-msg', 'cr-av', 'cr-who', 'cr-fix', 'cr-head']) assert.ok(html.includes(cls), cls);
 });
+
+test('hasApiKey 只看有没有值：没有设置或留空时走流程 2（cli）', async () => {
+  const { hasApiKey } = await import('../src/analyze.js');
+  const old = process.env.ANTHROPIC_API_KEY;
+  try {
+    delete process.env.ANTHROPIC_API_KEY;
+    assert.equal(hasApiKey(), false);
+    process.env.ANTHROPIC_API_KEY = '';
+    assert.equal(hasApiKey(), false);
+    // 不给 null 兜底：用户自己写 null 时，按有 key 处理，由 API 报错
+    // No special case for null: a null written by the user counts as a key, and the API reports the error
+    process.env.ANTHROPIC_API_KEY = 'null';
+    assert.equal(hasApiKey(), true);
+  } finally {
+    if (old === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = old;
+  }
+});

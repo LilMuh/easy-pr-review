@@ -1,5 +1,5 @@
-// flows.json 的格式。API 路线用它约束输出；Claude Code 路线按它手写。所有对象都关闭额外字段，字段全部必填。
-// The format of flows.json. The API route uses it to limit the output. The Claude Code route writes the file by hand with it. No object allows extra fields, and all fields are required.
+// flows.json 的格式。流程 1（api key）用它约束输出；流程 2（cli）按它手写。所有对象都关闭额外字段，字段全部必填。
+// The format of flows.json. Flow 1 (api key) uses it to limit the output. Flow 2 (cli) writes the file by hand with it. No object allows extra fields, and all fields are required.
 
 // str 和 strs 是字符串和字符串数组的简写。
 // str and strs are short forms for a string and an array of strings.

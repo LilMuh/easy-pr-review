@@ -5,12 +5,11 @@ import Anthropic from '@anthropic-ai/sdk';
 export const DEFAULT_MODEL = 'claude-opus-5';
 
 /**
- * 有可用的 API key 时返回 true。ANTHROPIC_API_KEY=null 表示走 Claude Code 路线。
- * Return true when a usable API key exists. ANTHROPIC_API_KEY=null selects the Claude Code route.
+ * 设置了 ANTHROPIC_API_KEY 时返回 true，走流程 1（api key）。没有设置或留空时走流程 2（cli）。
+ * Return true when ANTHROPIC_API_KEY is set, for flow 1 (api key). When it is not set or empty, use flow 2 (cli).
  */
 export function hasApiKey() {
-  const key = process.env.ANTHROPIC_API_KEY;
-  return Boolean(key) && key !== 'null';
+  return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
 /**

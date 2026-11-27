@@ -4,10 +4,10 @@
 
 easy-pr-review 从 PR 链接生成审核导览。审核导览是一个 HTML 页面：它按数据流动的顺序列出流程，每条流程可以像断点调试一样单步执行，并显示代码、数据流向、调用栈、变量和数据快照。
 
-## 两条路线
+## 两个流程
 
-- **路线 1：有 API key。** `.env` 中的 `ANTHROPIC_API_KEY` 有值。`review` 命令调用 Claude API 生成 `flows.json`。
-- **路线 2：没有 API key。** `.env` 中的 `ANTHROPIC_API_KEY=null`。由 Claude Code 生成 `flows.json`。用户输入 `/review-pr <PR链接>`，步骤见 `.claude/commands/review-pr.md`。用户直接给出 PR 链接、要求生成审核导览时，也按这个文件中的步骤做。
+- **流程 1（api key）：有 API key。** `ANTHROPIC_API_KEY` 有值。`review` 命令调用 Claude API 生成 `flows.json`。
+- **流程 2（cli）：没有 API key。** 不设置 `ANTHROPIC_API_KEY`，或者留空。由 Claude Code 生成 `flows.json`。用户输入 `/review-pr <PR链接>`，步骤见 `.claude/commands/review-pr.md`。用户直接给出 PR 链接、要求生成审核导览时，也按这个文件中的步骤做。
 
 ## 命令
 
@@ -30,7 +30,7 @@ node bin/cli.js serve <dir> [--status]     # 本地打开审核页，评论发�
 - `src/translate.js`：没有内置界面文字的语言，由 AI 翻译 `template/i18n.js` 中的英文界面文字，检查结构以后缓存在 `.review/_ui/`。
 - `src/classify.js`：按规则给文件分级（auto、test、skim、entry、detail）。仓库的规则和默认规则合并。默认规则把样式文件和界面文字文件归到 skim。
 - `src/prepare.js`：写出上下文包：`pr.json`、`src/`、`context.md`、`instructions.md`、`schema.json`。
-- `src/analyze.js`：路线 1 的 Claude API 调用。
+- `src/analyze.js`：流程 1（api key）的 Claude API 调用。
 - `src/schema.js`：`flows.json` 的格式。
 - `src/build.js`：用 anchor 校正行号，算每一步的指纹，做覆盖检查，组装页面数据。
 - `src/server.js`：`serve` 命令的本地服务。检查 Host 和每次启动随机生成的 token。

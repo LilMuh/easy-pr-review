@@ -219,8 +219,8 @@ export function apiBackend({ model = process.env.EASY_PR_REVIEW_MODEL || DEFAULT
 }
 
 /**
- * cli 路线默认用的模型。实测中，默认模型（Opus 5.5 1M）拦截了 PR #2 的审查请求，Opus 4.8 不拦截。环境变量 EASY_PR_REVIEW_CLI_MODEL 可以覆盖它。
- * The default model of the cli route. In a test, the default model (Opus 5.5 1M) blocked the review request of PR #2. Opus 4.8 does not. The environment variable EASY_PR_REVIEW_CLI_MODEL overrides it.
+ * 流程 2（cli）默认用的模型。实测中，默认模型（Opus 5.5 1M）拦截了 PR #2 的审查请求，Opus 4.8 不拦截。环境变量 EASY_PR_REVIEW_CLI_MODEL 可以覆盖它。
+ * The default model of flow 2 (cli). In a test, the default model (Opus 5.5 1M) blocked the review request of PR #2. Opus 4.8 does not. The environment variable EASY_PR_REVIEW_CLI_MODEL overrides it.
  */
 export const CLI_MODEL = 'claude-opus-4-8';
 
