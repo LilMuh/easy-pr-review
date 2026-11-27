@@ -288,34 +288,57 @@ function debuggerHtml(f) {
 }
 
 // ---------- 页面 / Page ----------
-// 画代码审查的问题列表。不成立的问题放在分隔线下面，颜色变淡。
-// Draw the list of code review issues. Issues that are not valid go below a divider, in lighter colors.
+// 画代码审查的问题列表。每个问题像 GitHub 的评论线程：代码在上，第 1 轮是第一条评论，第 2 轮是回复。
+// Draw the list of code review issues. Each issue looks like a GitHub comment thread: the code first, round 1 as the first comment, round 2 as the reply.
 function reviewHtml(r) {
-  if (!r.findings.length) return `<div class="cr"><div class="cr-card muted">${T.cr.none}</div></div>`;
+  if (!r.findings.length) return `<div class="cr"><p class="cr-none muted">${T.cr.none}</p></div>`;
+  // 第 2 轮判断的标记：好的结果是绿色 ✓，部分准确是黄色 ~，会出问题是红色 !，其他是灰色 ✕。
+  // The marks of the round 2 answers: a good answer is a green ✓, partly accurate is a yellow ~, a real bug is a red !, others are a gray ✕.
+  const mark = (cls, icon, text) => `<span class="cr-mark ${cls}"><b aria-hidden="true">${icon}</b>${text}</span>`;
+  const marks = (c) => [
+    c.real === 'yes' ? mark('bad', '!', T.cr.real.yes) : mark('', '✕', T.cr.real[c.real]),
+    c.accurate === 'yes' ? mark('ok', '✓', T.cr.accurate.yes) : c.accurate === 'partly' ? mark('warn', '~', T.cr.accurate.partly) : mark('', '✕', T.cr.accurate.no),
+    c.worth === 'yes' ? mark('ok', '✓', T.cr.worth.yes) : mark('', '✕', T.cr.worth.no),
+  ].join('');
+  const field = (label, text) => (text ? `<div><p class="lbl">${label}</p><p class="cr-txt">${esc(text)}</p></div>` : '');
   const card = (f) => {
     const c = f.critique;
+    const id = `cr:${f.id}`;
+    // 成立的问题默认展开，其他默认收起。审核人切换以后，按 S.open 中的记录。
+    // A valid issue is open by default. Others are closed. After the reviewer toggles it, S.open decides.
+    const open = S.open[id] ?? f.verdict === 'keep';
+    const head = `<button type="button" class="cr-head" data-act="toggle" data-id="${esc(id)}" aria-expanded="${open}">
+      <span class="verdict ${esc(f.verdict)}">${T.cr.verdicts[f.verdict]}</span><span class="tag">${T.cr.severity[f.severity] || esc(f.severity)}</span><span class="tag">${esc(f.category)}</span>
+      <span class="ttl">${esc(f.title)}</span>${!open && c ? `<span class="muted cr-short">${T.cr.round2}${T.cr.worth[c.worth]}</span>` : ''}<span class="where">${esc(f.file)}:${f.line}</span><span class="chev" aria-hidden="true">▸</span></button>`;
+    if (!open) return `<div class="cr-card ${f.verdict === 'reject' ? 'low' : ''}">${head}</div>`;
     // 这一行能评论时，「发成评论」才可用。
     // "Comment on this line" works only when the line can get comments.
     const canComment = f.snippet.some((row) => row[0] === f.line && row[3]);
     const notes = [f.noVerdict && T.cr.noVerdict, !f.missingFile && !f.lineFixed && T.cr.lineNotFixed, f.missingFile && T.cr.missingFile].filter(Boolean);
-    const field = (label, text) => (text ? `<p><span class="k">${label}</span>${esc(text)}</p>` : '');
-    const judged = c ? `<p class="cr-r2"><span class="k">${T.cr.round2}</span>${T.cr.real[c.real]} · ${T.cr.accurate[c.accurate]} · ${T.cr.worth[c.worth]}。${esc(c.reason)}</p>${field(T.cr.correction, c.correction)}` : '';
-    const snippet = f.snippet.map(([no, mark, text, commentable]) => {
+    const snippet = f.snippet.map(([no, m, text, commentable]) => {
       const key = commentable ? `${f.file}:${no}` : '';
-      const cls = ['ln', no === f.line ? 'hl' : '', mark === '+' ? 'new' : ''].join(' ');
+      const cls = ['ln', no === f.line ? 'hl' : '', m === '+' ? 'new' : ''].join(' ');
       return lineHtml(cls, key, T.lineLabel(no), no, '', '', text) + (key ? threadHtml(key, T.lineLabel(no), text) : '');
     }).join('');
-    return `<div class="cr-card ${f.verdict === 'reject' ? 'low' : ''}">
-      <div class="top"><span class="verdict ${f.verdict}">${T.cr.verdicts[f.verdict]}</span><span class="tag">${T.cr.severity[f.severity] || esc(f.severity)}</span><span class="tag">${esc(f.category)}</span><span class="ttl">${esc(f.title)}</span><span class="where">${esc(f.file)}:${f.line}</span></div>
-      ${notes.map((n) => `<p class="cr-note">${n}</p>`).join('')}
-      ${field(T.cr.reason, f.reason)}${field(T.cr.fix, f.fix)}${field(T.cr.thoughts, f.thoughts)}${judged}
-      ${snippet ? `<div class="lines diff">${snippet}</div>` : ''}
-      <div class="acts">${f.step ? `<button type="button" class="btn" data-act="gostep" data-flow="${esc(f.step.flow)}" data-n="${f.step.n}">${T.cr.inDebugger}</button>` : ''}<button type="button" class="btn" data-act="review-comment" data-id="${esc(f.id)}" ${canComment ? '' : `disabled title="${esc(T.cr.cantComment)}"`}>${T.cr.comment}</button></div>
-    </div>`;
+    const acts = `<div class="acts">${f.step ? `<button type="button" class="btn" data-act="gostep" data-flow="${esc(f.step.flow)}" data-n="${f.step.n}">${T.cr.inDebugger}</button>` : ''}<button type="button" class="btn" data-act="review-comment" data-id="${esc(f.id)}" ${canComment ? '' : `disabled title="${esc(T.cr.cantComment)}"`}>${T.cr.comment}</button></div>`;
+    const round1 = `<div class="cr-msg"><span class="cr-av r1" aria-hidden="true">1</span><div class="cr-body">
+      <div class="cr-who"><b>${T.cr.r1}</b><span class="muted">${T.cr.r1what}</span></div>
+      ${field(T.cr.reason, f.reason)}${field(T.cr.fix, f.fix)}
+      ${f.thoughts ? `<details><summary class="muted">${T.cr.thoughts}</summary><p class="cr-txt muted">${esc(f.thoughts)}</p></details>` : ''}
+      ${notes.map((n) => `<p class="cr-note">${n}</p>`).join('')}</div></div>`;
+    const round2 = `<div class="cr-msg r2"><span class="cr-av r2" aria-hidden="true">2</span><div class="cr-body">
+      <div class="cr-who"><b>${T.cr.r2}</b><span class="muted">${T.cr.reply}</span>${c ? marks(c) : ''}</div>
+      ${c ? `<p class="cr-txt">${esc(c.reason)}</p>${c.correction ? `<div class="cr-fix"><p class="lbl">${T.cr.correctionTitle}</p><p class="cr-txt">${esc(c.correction)}</p></div>` : ''}` : ''}
+      ${acts}</div></div>`;
+    return `<div class="cr-card open ${f.verdict === 'reject' ? 'low' : ''}">${head}${snippet ? `<div class="lines diff">${snippet}</div>` : ''}${round1}${round2}</div>`;
   };
   const top = r.findings.filter((f) => f.verdict !== 'reject');
   const low = r.findings.filter((f) => f.verdict === 'reject');
-  return `<div class="cr">${top.map(card).join('')}${low.length ? `<div class="cr-low">${T.cr.low(low.length)}</div>${low.map(card).join('')}` : ''}</div>`;
+  // 不成立的问题整组默认收起。
+  // The issues that are not valid are closed as a group by default.
+  const lowOpen = Boolean(S.open['cr:low']);
+  const lowHtml = low.length ? `<button type="button" class="cr-low" data-act="toggle" data-id="cr:low" aria-expanded="${lowOpen}"><span class="chev" aria-hidden="true">▸</span>${T.cr.low(low.length)}</button>${lowOpen ? low.map(card).join('') : ''}` : '';
+  return `<div class="cr">${top.map(card).join('')}${lowHtml}</div>`;
 }
 
 // 画页面上的一项。
@@ -546,7 +569,9 @@ document.addEventListener('click', (e) => {
   if (!el || el.dataset.act === 'viewed') return;
   const act = el.dataset.act;
   if (act === 'toggle') {
-    S.open[el.dataset.id] = !S.open[el.dataset.id];
+    // 按按钮现在的状态取反。有些项默认展开，S.open 中没有记录。
+    // Flip the current state of the button. Some items are open by default and have no record in S.open.
+    S.open[el.dataset.id] = el.getAttribute('aria-expanded') !== 'true';
     S.focus = S.open[el.dataset.id] ? el.dataset.id : null;
     save();
     render();
@@ -579,7 +604,7 @@ document.addEventListener('click', (e) => {
     // Open the comment form of this line with the text of the issue. If round 2 has a correction, use it in place of the reason and the fix.
     const f = D.codereview.findings.find((x) => x.id === el.dataset.id);
     const c = f.critique && f.critique.correction;
-    const body = c ? `**${f.title}**\n\n${c}` : `**${f.title}**\n\n${f.reason}\n\n${T.cr.fix}${f.fix}`;
+    const body = c ? `**${f.title}**\n\n${c}` : `**${f.title}**\n\n${f.reason}\n\n**${T.cr.fix}**\n${f.fix}`;
     S.draft = { key: `${f.file}:${f.line}`, body, code: '', sug: false, focus: true };
     render();
   }

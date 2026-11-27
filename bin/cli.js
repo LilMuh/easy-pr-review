@@ -20,7 +20,7 @@ const HELP = `用法：
   easy-pr-review serve <上下文包目录> [--port 4173] [--status]           在本地打开审核页，评论同步到 GitHub
 
 环境变量（可以写在 .env 中）：
-  ANTHROPIC_API_KEY      Claude API key。设为 null 时，AI 这一步交给 Claude Code
+  ANTHROPIC_API_KEY      Claude API key。设置时走流程 1（api key）；不设置或留空时走流程 2（cli），AI 这一步交给 Claude Code
   EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5
   language               语言，格式“语言_地区”，例如 zh_CN、zh_TW、en_US，默认 zh_CN。整个流程都用这个语言`;
 
@@ -97,12 +97,15 @@ async function main() {
   loadEnv();
   const args = parseArgs(process.argv.slice(2));
   const [cmd, target] = args._;
-  // 语言只在 .env 中设置。格式不对时，任何命令都在这里停止。
-  // The language is set only in .env. If the format is wrong, every command stops here.
-  const lang = resolveLanguage(process.env.language);
+  // --lang 已经删除。旧脚本还在传它时，提示改用 .env。
+  // --lang was removed. If an old script still passes it, tell the user to use .env.
+  if (args.lang) console.log('--lang 已经删除，这个参数不起作用。请在 .env 中设置 language，例如 language=en_US。');
+  // 语言只在 .env 中设置，只有 prepare 和 review 读它。其他命令读 pr.json 中的语言。
+  // The language is set only in .env, and only prepare and review read it. Other commands read the language in pr.json.
+  const lang = () => resolveLanguage(process.env.language);
 
   if (cmd === 'prepare') {
-    const dir = await prepare(target, { lang, rulesPath: args.rules });
+    const dir = await prepare(target, { lang: lang(), rulesPath: args.rules });
     console.log(dir);
   } else if (cmd === 'analyze') {
     const { usage, model } = await analyze(target);
@@ -117,12 +120,12 @@ async function main() {
   } else if (cmd === 'serve') {
     await startServer(target, args);
   } else if (cmd === 'review') {
-    const dir = await prepare(target, { lang, rulesPath: args.rules });
+    const dir = await prepare(target, { lang: lang(), rulesPath: args.rules });
     console.log(`上下文包：${dir}`);
-    // 没有 API key 时，AI 这一步交给 Claude Code
-    // Without an API key, Claude Code does the AI step.
+    // 没有 API key 时走流程 2（cli），AI 这一步交给 Claude Code。
+    // Without an API key, use flow 2 (cli): Claude Code does the AI step.
     if (!hasApiKey()) {
-      console.log('ANTHROPIC_API_KEY 是 null，所以 AI 这一步交给 Claude Code。');
+      console.log('没有设置 ANTHROPIC_API_KEY，所以走流程 2（cli）：AI 这一步交给 Claude Code。');
       console.log(`在 Claude Code 中打开这个仓库，然后输入：/review-pr ${target}`);
       return;
     }

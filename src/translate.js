@@ -84,16 +84,20 @@ export function readCachedUi(lang, cacheDir) {
  * 让 AI 把英文界面文字翻译成 lang，检查以后写进缓存。有缓存时直接返回缓存。
  * Let the AI translate the English interface text into lang, check it, and write it to the cache. If a cache exists, return it.
  */
-export async function translateUi(lang, { cacheDir, backend = pickBackend() }) {
+export async function translateUi(lang, { cacheDir, backend = pickBackend(lang) }) {
   const file = cacheFile(lang, cacheDir);
   if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
-  const en = loadUi().en;
+  const ui = loadUi();
+  const en = ui.en;
+  // 翻译成中文的地区时，附上中文界面文字作为参照。英文的短词（例如 Back）意思不清楚，中文版写明了每一项的意思。
+  // For a Chinese region, add the Chinese interface text as a reference. Short English words (for example Back) are not clear. The Chinese text shows the meaning of each item.
+  const reference = langInfo(lang).file === 'zh' ? `\n\nFor reference, this is the same interface text in Simplified Chinese. Use it to understand the meaning of each item:\n\n${uiSource(ui.zh)}` : '';
   const message = `Translate the interface text of a code review page below from English into ${langInfo(lang).name}.
 - Translate only the string values, including the text inside template strings.
 - Keep every key, function, parameter, \${...} placeholder, and HTML tag the same.
 - Return the full JS object literal in the field code.
 
-${uiSource(en)}`;
+${uiSource(en)}${reference}`;
   try {
     const { code } = await backend.first(message, UI_SCHEMA);
     checkUi(code, en);

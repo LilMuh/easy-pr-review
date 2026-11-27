@@ -17,7 +17,7 @@ AI 写代码很快。作者常常不看代码就提交 PR。easy-pr-review 把�
 - 「代码审查」一节由 AI 分两轮生成：第 1 轮列出问题，第 2 轮在同一个对话中逐条质疑并纠正第 1 轮。成立的问题排在前面，被否掉的问题排在最后。每个问题可以跳到对应的步骤，也可以填进评论框发到 GitHub。这一节不计入审查进度。
 - 页面有浅色和深色两种外观，颜色和 GitHub 相同。默认跟随系统设置，也可以在页头切换。
 
-示例：[`examples/pr-2/`](examples/pr-2/) 中是这个仓库的 PR #2 的审核导览，由路线 2（Claude Code）生成。PR #2 修改了已有的代码，是这个工具的典型使用场景。下载其中的 `review.html`，用浏览器打开即可。`flows.json` 是生成审核页用的数据。
+示例：[`examples/pr-2/`](examples/pr-2/) 中是这个仓库的 PR #2 的审核导览，由流程 2（cli）生成。PR #2 修改了已有的代码，是这个工具的典型使用场景。下载其中的 `review.html`，用浏览器打开即可。`flows.json` 是生成审核页用的数据。
 
 ## 安装
 
@@ -36,11 +36,11 @@ cp .env.example .env
 - 审核页的界面文字内置简体中文和英文。其他语言在第一次 `prepare` 时由 AI 翻译，翻译结果检查以后缓存在 `.review/_ui/` 中。翻译失败时，界面先用内置的文字。
 - `prepare` 把语言写进上下文包，所以以后修改 `.env`，只影响下一次 `prepare`。
 
-## 两条路线
+## 两个流程
 
-生成流程这一步需要 AI。你可以选择下面任意一条路线。
+生成流程这一步需要 AI。你可以选择下面任意一个流程。
 
-### 路线 1：有 Claude API key
+### 流程 1（api key）：有 Claude API key
 
 1. 在 `.env` 中填入 key：`ANTHROPIC_API_KEY=sk-ant-...`。Claude Code 的订阅登录不是 API key，要用 Claude Console 中创建的 key。
 2. 运行：
@@ -51,9 +51,9 @@ cp .env.example .env
 
 工具依次拉取 PR、调用 Claude 生成流程、生成审核页，然后在本地打开审核页。默认模型是 `claude-opus-5`，可以用 `EASY_PR_REVIEW_MODEL` 修改。
 
-### 路线 2：没有 API key，用 Claude Code
+### 流程 2（cli）：没有 API key，用 Claude Code
 
-1. 在 `.env` 中保留 `ANTHROPIC_API_KEY=null`。
+1. 不设置 `ANTHROPIC_API_KEY`，或者留空。不需要创建 `.env`；复制 `.env.example` 也可以，这一行在里面是注释掉的。
 2. 在这个仓库的目录中打开 Claude Code。
 3. 输入：
 
@@ -81,6 +81,9 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 1. 第 1 轮的消息只有第一段 prompt、输出格式说明和 `context.md`。`context.md` 中含有第二段 prompt 原文的文件段落被换成一行说明，页面列出这些文件。
 2. 第 1 轮返回以后，命令把第二段 prompt 作为下一条消息发出。
 3. 有 API key 时，命令调用两次 Claude API，第 2 次请求带上第 1 轮的问答。没有 API key 时，命令用 `claude -p` 运行一个新会话：不给工具，在空的临时目录中运行，第 2 轮用 `--resume` 接着同一个会话。
+   - `claude -p` 默认用 `claude-opus-4-8`，可以用环境变量 `EASY_PR_REVIEW_CLI_MODEL` 改。默认模型（Opus 5.5 1M）在实测中拦截了审查请求。
+   - 系统提示写明用项目的语言输出。全局 CLAUDE.md 指定了别的语言时，以项目的 `language` 为准。
+   - 每一轮最多运行 15 分钟。
 
 两轮的完整输入保存在 `<dir>/codereview/round1-input.md` 和 `round2-input.md` 中，可以打开检查。
 
@@ -134,7 +137,7 @@ Claude Code 运行 `prepare`，读取上下文，写出 `flows.json`，然后运
 
 ## 待办
 
-- [ ] 实际测试路线 1。作者目前没有 API key，所以 `analyze` 还没有真正调用过 Claude API。要确认的是：在 beta 流式接口上，`fallbacks: 'default'` 和 `output_config.format` 能不能一起使用。
+- [ ] 实际测试流程 1（api key）。作者目前没有 API key，所以 `analyze` 还没有真正调用过 Claude API。要确认的是：在 beta 流式接口上，`fallbacks: 'default'` 和 `output_config.format` 能不能一起使用。
 - [ ] 悬停变量名，看它后面用在哪里。现在每一步只带当前行前后 8 行代码，看不到变量后面的用法。做法分两步：
   - 第一版按名字匹配：render 把细看文件的全文放进页面。悬停一个名字时，代码中同名的地方全部高亮；弹出的小框列出同一个方法内后面用到它的每一行，属于某一步的行可以点击跳过去。方法范围按大括号或缩进确定。限制：不同作用域中的同名变量会混在一起，跨文件的调用找不到。
   - 以后改成精确分析：prepare 时用 tree-sitter 这类工具算出每个变量真正的定义和引用。结果准确，但每种语言要单独支持。
