@@ -109,14 +109,85 @@ test('coverage 只列出不在任何一步中、也不只是 import 的新增块
   const files = [{ path: 'a.py', tier: 'detail', status: 'modified', blocks: [{ start: 1, end: 1 }, { start: 3, end: 4 }, { start: 6, end: 6 }] }];
   const sources = { 'a.py': ['import os', 'x', 'y = 1', 'z = 2', 'w', 'v = 3'] };
   const flows = [{ steps: [{ file: 'a.py', start: 4, end: 4 }] }];
-  assert.deepEqual(coverage(files, flows, sources), [{ path: 'a.py', start: 6, end: 6 }]);
+  assert.deepEqual(coverage(files, flows, sources), [{ path: 'a.py', start: 6, end: 6, kind: 'added' }]);
+});
+
+test('coverage 列出不在任何一步中的删除', () => {
+  // 第 11 行前面删掉了一个权限检查，这个文件没有新增的行
+  // A permission check was deleted above line 11. The file has no added lines.
+  const removed = [{ before: 11, old: 11, text: '  if (!u.admin)' }, { before: 11, old: 12, text: '    throw new Error("no");' }, { before: 15, old: 16, text: '}' }];
+  const files = [{ path: 'p.js', tier: 'detail', status: 'modified', additions: 0, deletions: 3, blocks: [], removed }];
+  const sources = { 'p.js': Array(20).fill('x();') };
+  const at = (start, end) => [{ steps: [{ file: 'p.js', start, end }] }];
+  const miss = { path: 'p.js', start: 11, end: 11, kind: 'deleted', lines: [[11, '  if (!u.admin)'], [12, '    throw new Error("no");']] };
+  // 只有括号的删除不用管
+  // A deletion of only brackets does not count.
+  assert.deepEqual(coverage(files, at(1, 3), sources), [miss]);
+  assert.deepEqual(coverage(files, at(12, 14), sources), [miss]);
+  // 步骤的范围碰到删除的位置（第 10 行和第 11 行之间）时，算作覆盖
+  // A step whose range touches the deletion point (between line 10 and line 11) covers it.
+  assert.deepEqual(coverage(files, at(8, 10), sources), []);
+  assert.deepEqual(coverage(files, at(11, 13), sources), []);
+});
+
+test('coverage 列出读不到内容和没有 diff 的文件，不算通过', () => {
+  const files = [
+    { path: 'gone.js', tier: 'detail', status: 'modified', additions: 30, deletions: 0, blocks: [{ start: 1, end: 30 }], removed: [] },
+    { path: 'big.js', tier: 'entry', status: 'modified', additions: 5000, deletions: 10, blocks: [], removed: [] },
+    { path: 'img.png', tier: 'detail', status: 'added', additions: 0, deletions: 0, blocks: [], removed: [] },
+  ];
+  const sources = { 'big.js': ['a'], 'img.png': [''] };
+  assert.deepEqual(coverage(files, [], sources), [{ path: 'gone.js', kind: 'unreadable' }, { path: 'big.js', kind: 'nopatch' }]);
+});
+
+test('buildPage 报告出现多次、离 start 很远才找到的 anchor', () => {
+  const code = Array(40).fill('x = 1');
+  code[29] = 'return result';
+  code[37] = 'return result';
+  code[2] = 'def unique():';
+  const page = (start, anchor = 'return result') => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-'));
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'src', 'a.py'), code.join('\n'));
+    fs.writeFileSync(path.join(dir, 'pr.json'), JSON.stringify({
+      lang: 'zh_CN', owner: 'o', repo: 'r', number: 1, url: 'u', state: 'open', title: 't', author: 'u', headRef: 'h', baseRef: 'm', headSha: 'abc',
+      files: [{ path: 'a.py', status: 'added', additions: 40, deletions: 0, tier: 'detail', patch: '', added: [], commentable: [], blocks: [{ start: 30, end: 30 }], removed: [] }],
+    }));
+    const step = { file: 'a.py', start, end: start, anchor, title: 's', text: 't', kind: 'normal', stack: [], vars: [], move: { from: '', to: '', payload: '' }, data: [] };
+    return buildPage(dir, { terms: [], actors: [], map: [], skim: [], flows: [{ id: 'f', title: 'F', trigger: 'x', what: 'w', chain: [], files: [], steps: [step] }] });
+  };
+  // 偏了 3 行：正常校正，不报告
+  // 3 lines off: a normal fix, no report.
+  assert.deepEqual(page(27).problems, []);
+  // anchor 只出现一次：离得再远也只能是这一行，不报告
+  // The anchor occurs once: however far, it can only be that line, so no report.
+  assert.deepEqual(page(30, 'def unique():').problems, []);
+  // anchor 出现 2 次，偏了 25 行：可能匹配错了。保留这一步，但报告
+  // The anchor occurs twice and is 25 lines off: it can be the wrong match. Keep the step, but report it.
+  const far = page(5);
+  assert.equal(far.page.flows[0].steps.length, 1);
+  assert.equal(far.problems.length, 1);
+  assert.match(far.problems[0], /2 次.*第 30 行.*25 行/);
+});
+
+test('context 给大文件的删除位置也带上前后的代码', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'epr-'));
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'src', 'big.js'), Array.from({ length: 1000 }, (_, i) => `line${i + 1}();`).join('\n'));
+  const meta = {
+    lang: 'zh_CN', url: 'u', title: 't', body: '',
+    files: [{ path: 'big.js', status: 'modified', additions: 0, deletions: 1, tier: 'detail', added: [], blocks: [], removed: [{ before: 500, old: 500, text: 'checkAuth();' }], patch: '' }],
+  };
+  const text = context(meta, dir);
+  assert.ok(text.includes('-| checkAuth();'));
+  assert.ok(text.includes('line499();'));
 });
 
 test('coverage 把新增块按空行分段', () => {
   const files = [{ path: 'b.py', tier: 'detail', status: 'added', blocks: [{ start: 1, end: 5 }] }];
   const sources = { 'b.py': ['def a():', '    pass', '', 'def b():', '    pass'] };
   const flows = [{ steps: [{ file: 'b.py', start: 1, end: 1 }] }];
-  assert.deepEqual(coverage(files, flows, sources), [{ path: 'b.py', start: 4, end: 5 }]);
+  assert.deepEqual(coverage(files, flows, sources), [{ path: 'b.py', start: 4, end: 5, kind: 'added' }]);
 });
 
 test('buildPage 和 renderHtml 生成审核页', () => {
@@ -202,6 +273,23 @@ test('serve 拒绝别的 Host 和没有 token 的请求', async () => {
     assert.equal((await request(port, { host: `localhost:${port}`, token, path: '/api/status' })).status, 404);
   } finally {
     server.close();
+  }
+});
+
+test('serve 的端口被占用时，用下一个端口', async () => {
+  const page = fixture('def f():\n    return 1\n');
+  const port = 40000 + Math.floor(Math.random() * 10000);
+  const busy = http.createServer().listen(port, '127.0.0.1');
+  await new Promise((resolve) => busy.once('listening', resolve));
+  const { server, url } = await serve(page, { port });
+  try {
+    assert.equal(url, `http://127.0.0.1:${port + 1}/`);
+    // Host 检查用实际的端口
+    // The Host check uses the actual port.
+    assert.equal((await fetch(url)).status, 200);
+  } finally {
+    server.close();
+    busy.close();
   }
 });
 

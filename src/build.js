@@ -16,6 +16,12 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const WINDOW = 8;
 
 /**
+ * anchor 出现多次、并且离 start 超过这么多行才找到时，报告为问题。
+ * Report a problem when the anchor occurs more than once and is found more than this many lines from start.
+ */
+const MAX_MOVE = 10;
+
+/**
  * 只有空行、import、括号或注释的行。新增块全是这种行时，不算漏掉。
  * A line that is only blank, import, brackets, or a comment. An added block of only these lines does not count as uncovered.
  */
@@ -71,8 +77,8 @@ function paragraphs(block, lines) {
 }
 
 /**
- * 覆盖检查：detail 和 entry 文件中，不在任何一步行范围内的新增段。
- * Coverage check: find the added paragraphs in detail and entry files that are not in the line range of a step.
+ * 覆盖检查：detail 和 entry 文件中不在任何一步中的新增段和删除，以及没有检查的文件。kind 是 added、deleted、unreadable 或 nopatch。
+ * Coverage check: find the added paragraphs and deletions in detail and entry files that are in no step, and the files that were not checked. kind is added, deleted, unreadable, or nopatch.
  */
 export function coverage(files, flows, sources) {
   // ranges 是每个文件中各步骤的行范围。
@@ -84,13 +90,35 @@ export function coverage(files, flows, sources) {
   const uncovered = [];
   for (const file of files) {
     if (!['detail', 'entry'].includes(file.tier) || file.status === 'removed') continue;
-    const lines = sources[file.path] || [];
+    const lines = sources[file.path];
+    const removed = file.removed || [];
+    // 读不到 head 上的内容时，不能检查这个文件，所以不能算通过。
+    // Without the content at head, the file cannot be checked, so it cannot pass.
+    if (!lines) {
+      uncovered.push({ path: file.path, kind: 'unreadable' });
+      continue;
+    }
+    // 有增减但没有新增块和删除行时，GitHub 没有返回 patch（diff 太大）。
+    // Changes without added blocks or deleted lines mean that GitHub did not return the patch (the diff is too large).
+    if (file.additions + file.deletions > 0 && !file.blocks.length && !removed.length) {
+      uncovered.push({ path: file.path, kind: 'nopatch' });
+      continue;
+    }
+    const hits = (start, end) => (ranges[file.path] || []).some(([a, z]) => a <= end && z >= start);
     for (const b of file.blocks.flatMap((x) => paragraphs(x, lines))) {
-      // hit 表示这一段和某一步重叠。trivial 表示这一段只有空行、import、括号或注释。
-      // hit means the paragraph overlaps a step. trivial means the paragraph has only blank, import, bracket, or comment lines.
-      const hit = (ranges[file.path] || []).some(([a, z]) => a <= b.end && z >= b.start);
+      // trivial 表示这一段只有空行、import、括号或注释。
+      // trivial means the paragraph has only blank, import, bracket, or comment lines.
       const trivial = lines.slice(b.start - 1, b.end).every((t) => TRIVIAL.test(t));
-      if (!hit && !trivial) uncovered.push({ path: file.path, start: b.start, end: b.end });
+      if (!hits(b.start, b.end) && !trivial) uncovered.push({ path: file.path, start: b.start, end: b.end, kind: 'added' });
+    }
+    // 连续删除的行有相同的 before。删除的位置在 before - 1 和 before 两行之间，步骤的范围碰到其中一行就算覆盖。
+    // Consecutive deleted lines share one before value. The deletion is between line before - 1 and line before. A step that touches one of these lines covers it.
+    const groups = {};
+    for (const r of removed) (groups[r.before] ||= []).push([r.old, r.text]);
+    for (const [key, rows] of Object.entries(groups)) {
+      const before = Number(key);
+      const trivial = rows.every(([, t]) => TRIVIAL.test(t));
+      if (!hits(before - 1, before) && !trivial) uncovered.push({ path: file.path, start: before, end: before, kind: 'deleted', lines: rows });
     }
   }
   return uncovered;
@@ -120,6 +148,12 @@ export function buildPage(dir, flowsDoc) {
       }
       const fixed = fixStep(step, lines);
       if (fixed.missing) problems.push(`${flow.id} 第 ${i + 1} 步：${step.file} 中找不到 anchor「${step.anchor}」`);
+      // anchor 出现多次又离得远时，最近的一处不一定是 AI 指的那一处。保留这一步，但要求检查。
+      // When the anchor occurs more than once and the nearest match is far, that match may not be the line the AI meant. Keep the step, but ask for a check.
+      const count = lines.filter((t) => t.includes(step.anchor.trim())).length;
+      if (count > 1 && Math.abs(fixed.moved || 0) > MAX_MOVE) {
+        problems.push(`${flow.id} 第 ${i + 1} 步：anchor「${step.anchor}」在 ${step.file} 中出现 ${count} 次，最近的一处在第 ${fixed.start} 行，离 start（${step.start}）${Math.abs(fixed.moved)} 行。请检查 start、end 和 anchor。`);
+      }
       // 指纹只取决于文件名和这几行代码。作者推了新 commit 后，页面用它判断哪一步的代码变了。
       // The fingerprint depends only on the file name and these lines. After a new commit, the page uses it to find the steps whose code changed.
       return { ...fixed, fp: hash(`${step.file}\n${lines.slice(fixed.start - 1, fixed.end).join('\n')}`) };
@@ -152,9 +186,11 @@ export function buildPage(dir, flowsDoc) {
     }
   }
 
+  // 新增段带上 head 上的代码；删除带的是旧文件的行；没有检查的文件没有代码。
+  // An added paragraph gets its code at head. A deletion already has its old-file lines. A file that was not checked has no code.
   const uncovered = coverage(meta.files, flows, sources).map((b) => ({
     ...b,
-    lines: sources[b.path].slice(b.start - 1, b.end).map((t, i) => [b.start + i, t]),
+    lines: b.kind === 'added' ? sources[b.path].slice(b.start - 1, b.end).map((t, i) => [b.start + i, t]) : b.lines || [],
   }));
 
   // 略看、测试和没覆盖的段没有步骤，用对应文件的 patch 算指纹

@@ -102,11 +102,12 @@ function numbered(content, added, blocks, removed) {
   // keep 是要保留的行号。null 表示保留全部行。
   // keep holds the line numbers to keep. null means keep all lines.
   let keep = null;
-  // 大文件只保留改动块附近的行
-  // For a large file, keep only the lines near the changed blocks.
+  // 大文件只保留新增块和删除位置附近的行。只有删除的地方也要让 AI 看到。
+  // For a large file, keep only the lines near the added blocks and the deletion points. The AI must also see places with only deletions.
   if (lines.length > FULL_FILE_MAX_LINES) {
     keep = new Set();
-    for (const b of blocks) {
+    const spans = [...blocks, ...removed.map((r) => ({ start: r.before, end: r.before }))];
+    for (const b of spans) {
       for (let n = b.start - EXCERPT_CONTEXT; n <= b.end + EXCERPT_CONTEXT; n++) keep.add(n);
     }
   }

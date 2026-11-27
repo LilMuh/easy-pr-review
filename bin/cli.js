@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ const HELP = `用法：
   easy-pr-review analyze <上下文包目录>                                 调用 Claude API，写出 flows.json
   easy-pr-review codereview <上下文包目录>                              两轮代码审查，写出 codereview.json
   easy-pr-review render <上下文包目录> [--flows 文件] [--out 文件]       覆盖检查，生成审核页
-  easy-pr-review serve <上下文包目录> [--port 4173] [--status]           在本地打开审核页，评论同步到 GitHub
+  easy-pr-review serve <上下文包目录> [--port 4173] [--status] [--no-open]  在本地打开审核页，评论同步到 GitHub
 
 环境变量（可以写在 .env 中）：
   ANTHROPIC_API_KEY      Claude API key。设置时走方式 1（api key）；不设置或留空时走方式 2（cli），AI 这一步交给 Claude Code
@@ -64,8 +65,14 @@ function render(dir, { flows, out } = {}) {
   for (const p of problems) console.log(`问题：${p}`);
   if (page.codereview && page.codereview.stale) console.log('代码审查的结果已经过期。请重新运行 codereview。');
   if (page.uncovered.length) {
-    console.log(`覆盖检查：${page.uncovered.length} 段新增代码没有归到任何一步：`);
-    for (const b of page.uncovered) console.log(`  ${b.path}:${b.start}-${b.end}`);
+    console.log(`覆盖检查：${page.uncovered.length} 处改动不在任何一步中，或者没有检查：`);
+    const say = {
+      added: (b) => `${b.path}:${b.start}-${b.end} 新增的代码`,
+      deleted: (b) => `${b.path}:${b.start} 前面删除了 ${b.lines.length} 行`,
+      unreadable: (b) => `${b.path} 读不到 head 上的内容，没有检查。请重新运行 prepare。`,
+      nopatch: (b) => `${b.path} GitHub 没有返回 diff（改动太大），没有检查。请在 GitHub 上直接看。`,
+    };
+    for (const b of page.uncovered) console.log(`  ${say[b.kind](b)}`);
   } else {
     console.log('覆盖检查：通过。');
   }
@@ -88,7 +95,19 @@ async function startServer(dir, args) {
   const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
   const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
   console.log(`审核页：${url}`);
+  if (!args['no-open']) openBrowser(url);
   console.log(args.status ? '状态检查已经设为没有通过。全部看完后，页面把它设为通过。' : '按 Ctrl+C 停止。');
+}
+
+// 用系统的默认浏览器打开一个地址。打不开时只打印提示，不影响服务。
+// Open a URL in the default browser of the system. If that fails, print a note and keep the server running.
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : ['xdg-open', [url]];
+  const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
+  child.on('error', () => console.log('没有自动打开浏览器。请手动打开上面的地址。'));
+  child.unref();
 }
 
 // 按第一个位置参数选择命令。
