@@ -79,8 +79,8 @@ async function loadRules(ref, sha, rulesPath) {
 }
 
 /**
- * 写作要求。流程 1（api key）把它作为 system prompt；流程 2（cli）读这个文件。
- * The writing instructions. Flow 1 (api key) uses them as the system prompt. Flow 2 (cli) reads this file.
+ * 写作要求。方式 1（api key）把它作为 system prompt；方式 2（cli）读这个文件。
+ * The writing instructions. Method 1 (api key) uses them as the system prompt. Method 2 (cli) reads this file.
  */
 export function instructions(lang) {
   const { file, name } = langInfo(lang);

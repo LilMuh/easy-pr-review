@@ -5,8 +5,8 @@ import Anthropic from '@anthropic-ai/sdk';
 export const DEFAULT_MODEL = 'claude-opus-5';
 
 /**
- * 设置了 ANTHROPIC_API_KEY 时返回 true，走流程 1（api key）。没有设置或留空时走流程 2（cli）。
- * Return true when ANTHROPIC_API_KEY is set, for flow 1 (api key). When it is not set or empty, use flow 2 (cli).
+ * 设置了 ANTHROPIC_API_KEY 时返回 true，走方式 1（api key）。没有设置或留空时走方式 2（cli）。
+ * Return true when ANTHROPIC_API_KEY is set, for method 1 (api key). When it is not set or empty, use method 2 (cli).
  */
 export function hasApiKey() {
   return Boolean(process.env.ANTHROPIC_API_KEY);

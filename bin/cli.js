@@ -20,7 +20,7 @@ const HELP = `用法：
   easy-pr-review serve <上下文包目录> [--port 4173] [--status]           在本地打开审核页，评论同步到 GitHub
 
 环境变量（可以写在 .env 中）：
-  ANTHROPIC_API_KEY      Claude API key。设置时走流程 1（api key）；不设置或留空时走流程 2（cli），AI 这一步交给 Claude Code
+  ANTHROPIC_API_KEY      Claude API key。设置时走方式 1（api key）；不设置或留空时走方式 2（cli），AI 这一步交给 Claude Code
   EASY_PR_REVIEW_MODEL   模型，默认 claude-opus-5
   language               语言，格式“语言_地区”，例如 zh_CN、zh_TW、en_US，默认 zh_CN。整个流程都用这个语言`;
 
@@ -122,10 +122,10 @@ async function main() {
   } else if (cmd === 'review') {
     const dir = await prepare(target, { lang: lang(), rulesPath: args.rules });
     console.log(`上下文包：${dir}`);
-    // 没有 API key 时走流程 2（cli），AI 这一步交给 Claude Code。
-    // Without an API key, use flow 2 (cli): Claude Code does the AI step.
+    // 没有 API key 时走方式 2（cli），AI 这一步交给 Claude Code。
+    // Without an API key, use method 2 (cli): Claude Code does the AI step.
     if (!hasApiKey()) {
-      console.log('没有设置 ANTHROPIC_API_KEY，所以走流程 2（cli）：AI 这一步交给 Claude Code。');
+      console.log('没有设置 ANTHROPIC_API_KEY，所以走方式 2（cli）：AI 这一步交给 Claude Code。');
       console.log(`在 Claude Code 中打开这个仓库，然后输入：/review-pr ${target}`);
       return;
     }

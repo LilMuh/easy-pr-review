@@ -286,7 +286,7 @@ test('代码审查的卡片用评论线程的排版', () => {
   for (const cls of ['cr-msg', 'cr-av', 'cr-who', 'cr-fix', 'cr-head']) assert.ok(html.includes(cls), cls);
 });
 
-test('hasApiKey 只看有没有值：没有设置或留空时走流程 2（cli）', async () => {
+test('hasApiKey 只看有没有值：没有设置或留空时走方式 2（cli）', async () => {
   const { hasApiKey } = await import('../src/analyze.js');
   const old = process.env.ANTHROPIC_API_KEY;
   try {
