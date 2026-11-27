@@ -15,10 +15,12 @@ function load() {
 const saved = load();
 // S 是页面状态。open 是展开的项，pos 是每条流程停在第几步，draft 是正在写的评论，focus 是要恢复焦点的调试器。
 // S is the page state. open holds the expanded items. pos holds the current step of each flow. draft is the comment being written. focus is the debugger that gets the focus back.
+// comments 是显示的评论：serve 时来自 GitHub，否则来自这个浏览器。pending 是 serve 时还没有发到 GitHub 的本地评论。
+// comments holds the shown comments: from GitHub with serve, otherwise from this browser. pending holds the local comments that are not on GitHub yet, with serve.
 const S = {
   done: saved.done || {}, open: saved.open || {}, pos: saved.pos || {}, seen: saved.seen || {},
-  comments: SERVE ? {} : (saved.comments || {}),
-  draft: null, statusSent: false, focus: null,
+  comments: SERVE ? {} : (saved.comments || {}), pending: SERVE ? (saved.comments || {}) : {},
+  draft: null, statusSent: false, focus: null, importError: '',
 };
 // FP 是每一项现在的指纹。isDone 检查勾「已看」时的指纹和现在的指纹相同。
 // FP holds the current fingerprint of each item. isDone checks that the fingerprint at the time of "Viewed" is the same as now.
@@ -34,12 +36,12 @@ for (const f of D.flows) {
   if (known) f.steps.forEach((s) => { if (!known.includes(s.fp)) CHANGED.add(s.fp); });
 }
 
-// 把进度写进 localStorage。serve 时评论在 GitHub 上，所以不保存评论。
-// Write the progress to localStorage. With serve, the comments are on GitHub, so do not save them.
+// 把进度写进 localStorage。serve 时发出的评论在 GitHub 上，只保存还没有发出的评论。
+// Write the progress to localStorage. With serve, posted comments are on GitHub, so save only the comments that are not posted.
 function save() {
   const known = Object.fromEntries(D.flows.map((f) => [f.id, f.steps.map((s) => s.fp)]));
   const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen, known };
-  if (!SERVE) data.comments = S.comments;
+  data.comments = SERVE ? S.pending : S.comments;
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
 }
 
@@ -117,7 +119,7 @@ function keyText(key) {
 // Count the comments in the code windows of one flow. A code window is 8 lines before and after each step.
 function commentCount(flow) {
   let n = 0;
-  for (const [key, list] of Object.entries(S.comments)) {
+  for (const [key, list] of [...Object.entries(S.comments), ...Object.entries(S.pending)]) {
     const { file, side, line } = parseKey(key);
     const no = side === 'RIGHT' ? line : (removedAt(file, line) || { at: NaN }).at;
     if (flow.steps.some((s) => s.file === file && no >= s.start - 8 && no <= s.end + 8)) n += list.length;
@@ -186,7 +188,7 @@ function splitSuggestion(body) {
 // 画一行代码下面的评论线程。这一行正在写评论时，再画评论框。
 // Draw the comment thread below one code line. If a comment is being written on this line, also draw the comment form.
 function threadHtml(key, label, lineText) {
-  const list = S.comments[key] || [];
+  const list = [...(S.comments[key] || []), ...(S.pending[key] || []).map((c) => ({ ...c, pending: true }))];
   const drafting = S.draft && S.draft.key === key;
   let html = '';
   if (list.length) {
@@ -195,7 +197,9 @@ function threadHtml(key, label, lineText) {
       const { text, sug } = splitSuggestion(c.body);
       html += `<div class="cm"><span class="avatar" aria-hidden="true">${esc((c.author || '?')[0].toUpperCase())}</span><div class="body">
         <div class="meta"><b>${esc(c.author)}</b><span class="when">${esc(c.when)}</span>${c.url ? `<a class="when" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub</a>` : ''}
-        ${!SERVE ? `<button type="button" class="link-btn" data-act="del" data-key="${esc(key)}" data-id="${esc(c.id)}">${T.del}</button>` : ''}</div>
+        ${c.pending ? `<span class="tag">${T.pending}</span><button type="button" class="btn" data-act="publish" data-key="${esc(key)}" data-id="${esc(c.id)}">${T.publish}</button>` : ''}
+        ${!SERVE || c.pending ? `<button type="button" class="link-btn" data-act="del" data-key="${esc(key)}" data-id="${esc(c.id)}"${c.pending ? ' data-pending="1"' : ''}>${T.del}</button>` : ''}</div>
+        ${c.error ? `<span class="err">${esc(c.error)}</span>` : ''}
         ${text ? `<div class="text">${esc(text)}</div>` : ''}
         ${sug !== null ? `<div class="sug"><div class="h">${T.sugTitle}</div><div style="overflow-x:auto"><div class="l del"><span>−</span><span>${esc(lineText)}</span></div>${sug.split('\n').map((l) => `<div class="l ins"><span>+</span><span>${esc(l)}</span></div>`).join('')}</div></div>` : ''}
       </div></div>`;
@@ -398,13 +402,21 @@ function itemHtml(it) {
     trig = `${D.uncovered.length} blocks`;
     outer = `<p>${T.uncoveredWhat}</p>`;
     more = open ? T.hide : T.list;
-    if (open) inner = `<div class="rows">${D.uncovered.map((b) => `<div class="r"><span class="name">${esc(b.path)}:${b.start}–${b.end}</span><pre class="uncovered"><code>${b.lines.map(([n, t]) => `${String(n).padStart(5)}  ${esc(t)}`).join('\n')}</code></pre></div>`).join('')}</div>`;
+    // 新增段显示 head 上的代码，删除显示旧文件的行，没有检查的文件只显示原因。
+    // An added paragraph shows its code at head. A deletion shows the old-file lines. A file that was not checked shows only the reason.
+    const row = (b) => {
+      if (b.kind === 'unreadable' || b.kind === 'nopatch') return `<div class="r"><span class="name">${esc(b.path)}</span><span class="muted">${T.unchecked[b.kind]}</span></div>`;
+      const del = b.kind === 'deleted';
+      const name = del ? `${esc(b.path)}:${b.start} · ${T.deletedHere(b.lines.length)}` : `${esc(b.path)}:${b.start}–${b.end}`;
+      return `<div class="r"><span class="name">${name}</span><pre class="uncovered"><code>${b.lines.map(([n, t]) => `${String(n).padStart(5)}${del ? '-' : ' '} ${esc(t)}`).join('\n')}</code></pre></div>`;
+    };
+    if (open) inner = `<div class="rows">${D.uncovered.map(row).join('')}</div>`;
   }
   return `<section class="box item ${done ? 'done' : ''}" id="item-${esc(it.id)}">
     <div class="item-head"><h3>${esc(it.title)}</h3>${trig ? `<span class="trig">${esc(trig)}</span>` : ''}${count}
       ${it.optional ? '' : `<label class="viewed"><input type="checkbox" data-act="viewed" data-id="${esc(it.id)}" ${done ? 'checked' : ''}><span>${T.viewed}</span></label>`}</div>
-    ${done ? '' : `<div class="outer">${outer}</div>
-      ${more ? `<button type="button" class="more" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}"><span class="chev">▸</span><span>${more}</span></button>` : ''}${inner}`}
+    ${done && !open ? '' : `<div class="outer">${outer}</div>`}
+    ${more ? `<button type="button" class="more" data-act="toggle" data-id="${esc(it.id)}" aria-expanded="${open}"><span class="chev">▸</span><span>${more}</span></button>` : ''}${inner}
   </section>`;
 }
 
@@ -417,6 +429,10 @@ function render() {
   const required = ITEMS.filter((it) => !it.optional);
   const doneCount = required.filter((it) => isDone(it.id)).length;
   const all = doneCount === required.length;
+  const count = (store) => Object.values(store).reduce((n, list) => n + list.length, 0);
+  const pendingCount = count(S.pending);
+  const localCount = SERVE ? 0 : count(S.comments);
+  const introOpen = Boolean(S.open._intro);
   const stateColor = { open: 'var(--green)', merged: 'var(--purple)', closed: 'var(--red)' }[p.state] || 'var(--green)';
   const html = `
   <header>
@@ -430,6 +446,10 @@ function render() {
       <span class="ref">${esc(p.headRef)}</span> → <span class="ref">${esc(p.baseRef)}</span>
       <span class="mono" style="font-size:12px">${esc(p.headSha.slice(0, 7))}</span>
       <span>· ${SERVE ? T.synced : T.local}</span>
+      ${pendingCount ? `<span class="err">${T.pendingCount(pendingCount)}</span><button type="button" class="btn" data-act="publish-all">${T.publishAll}</button>` : ''}
+      ${!SERVE && localCount ? `<button type="button" class="btn" data-act="export">${T.exportComments(localCount)}</button>` : ''}
+      ${SERVE ? `<label class="btn">${T.importComments}<input type="file" accept=".json,application/json" data-act="import" hidden></label>` : ''}
+      ${S.importError ? `<span class="err">${esc(S.importError)}</span>` : ''}
     </div>
   </header>
   <nav class="tabs" aria-label="PR">
@@ -440,9 +460,12 @@ function render() {
   </nav>
   <div class="layout">
     <main>
-      <div class="intro">
-        <div class="how">${T.how.map((x) => `<span>${x}</span>`).join('')}</div>
-        <div class="box terms"><div style="font-weight:600;margin-bottom:6px">${T.terms}</div>${D.terms.map((t) => `<div class="row"><b>${esc(t.word)}</b><span class="muted">${esc(t.text)}</span></div>`).join('')}</div>
+      <div class="box intro-box">
+        <button type="button" class="more" data-act="toggle" data-id="_intro" aria-expanded="${introOpen}"><span class="chev">▸</span><span>${T.intro}</span></button>
+        ${introOpen ? `<div class="intro">
+          <div class="how">${T.how.map((x) => `<span>${x}</span>`).join('')}</div>
+          <div class="box terms"><div style="font-weight:600;margin-bottom:6px">${T.terms}</div>${D.terms.map((t) => `<div class="row"><b>${esc(t.word)}</b><span class="muted">${esc(t.text)}</span></div>`).join('')}</div>
+        </div>` : ''}
       </div>
       <div class="box map">
         <div class="grid head"><span>${T.who}</span><span>${T.entry}</span><span>${T.external}</span><span>${T.data}</span></div>
@@ -514,22 +537,75 @@ function setDone(id, on) {
 async function submitDraft() {
   const d = S.draft;
   const body = d.body.trim() + (d.sug ? `\n\n\`\`\`suggestion\n${d.code}\n\`\`\`` : '');
-  const { file, side, line } = parseKey(d.key);
   let comment;
   if (SERVE) {
-    const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, side, body }) });
-    const data = await res.json();
-    if (!res.ok) {
-      d.error = T.postFail + data.error;
+    try {
+      comment = await postComment(d.key, body);
+    } catch (e) {
+      d.error = T.postFail + e.message;
       render();
       return;
     }
-    comment = { id: data.id, author: data.author, body: data.body, when: T.justNow, url: data.url };
   } else {
     comment = { id: Date.now(), author: 'you', body, when: new Date().toLocaleString() };
   }
   (S.comments[d.key] ||= []).push(comment);
   S.draft = null;
+  save();
+  render();
+}
+
+// 把一条评论发到 GitHub，返回页面用的评论。失败时抛出带原因的错误。
+// Post one comment to GitHub and return the comment for the page. On a failure, throw an error with the reason.
+async function postComment(key, body) {
+  const { file, side, line } = parseKey(key);
+  const res = await fetch('/api/comments', { method: 'POST', headers: API_HEADERS, body: JSON.stringify({ path: file, line, side, body }) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return { id: data.id, author: data.author, body: data.body, when: T.justNow, url: data.url };
+}
+
+// 把一条本地评论发到 GitHub。成功后它从 pending 移到 comments；失败时在评论下面显示原因。
+// Post one local comment to GitHub. On success it moves from pending to comments. On a failure, the reason shows below the comment.
+async function publish(key, id) {
+  const c = (S.pending[key] || []).find((x) => String(x.id) === String(id));
+  if (!c) return;
+  try {
+    (S.comments[key] ||= []).push(await postComment(key, c.body));
+    S.pending[key] = S.pending[key].filter((x) => x !== c);
+    if (!S.pending[key].length) delete S.pending[key];
+  } catch (e) {
+    c.error = T.postFail + e.message;
+  }
+  save();
+  render();
+}
+
+// 直接打开的页面（file://）和 serve 的页面（http://127.0.0.1）不共用 localStorage，所以本地评论用文件带过去。
+// The page opened directly (file://) and the serve page (http://127.0.0.1) do not share localStorage, so the local comments move in a file.
+function exportComments() {
+  const blob = new Blob([JSON.stringify({ pr: KEY, comments: S.comments }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `epr-comments-${D.pr.repo}-${D.pr.number}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// 读导出的评论文件，加进 pending。评论不自动发出，审核人确认后再发。
+// Read an exported comments file and add it to pending. The comments are not posted automatically. The reviewer posts them after a check.
+async function importComments(file) {
+  S.importError = '';
+  try {
+    const doc = JSON.parse(await file.text());
+    if (doc.pr !== KEY || !doc.comments) throw new Error(T.importWrongPr);
+    for (const [key, list] of Object.entries(doc.comments)) {
+      const have = new Set((S.pending[key] || []).map((c) => String(c.id)));
+      for (const c of list) if (!have.has(String(c.id))) (S.pending[key] ||= []).push({ id: c.id, author: c.author, body: c.body, when: c.when });
+    }
+  } catch (e) {
+    S.importError = T.importFail + e.message;
+  }
   save();
   render();
 }
@@ -575,11 +651,10 @@ document.addEventListener('click', (e) => {
     S.focus = S.open[el.dataset.id] ? el.dataset.id : null;
     save();
     render();
-  // 跳到一项：取消「已看」，展开这一项，然后滚过去。
-  // Jump to an item: clear "Viewed", expand the item, then scroll to it.
+  // 跳到一项：展开这一项，然后滚过去。「已看」不变。
+  // Jump to an item: expand the item, then scroll to it. "Viewed" does not change.
   } else if (act === 'jump') {
     const id = el.dataset.id;
-    S.done[id] = null;
     S.open[id] = true;
     save();
     render();
@@ -594,7 +669,6 @@ document.addEventListener('click', (e) => {
     // Jump from "All changes" to the matching step.
     const id = el.dataset.flow;
     S.open[id] = true;
-    S.done[id] = null;
     showStep(id, Number(el.dataset.n));
     document.getElementById(`item-${id}`).scrollIntoView({ block: 'start' });
   }
@@ -624,9 +698,20 @@ document.addEventListener('click', (e) => {
     render();
   } else if (act === 'submit') submitDraft();
   else if (act === 'del') {
-    S.comments[el.dataset.key] = S.comments[el.dataset.key].filter((c) => String(c.id) !== el.dataset.id);
+    const store = el.dataset.pending ? S.pending : S.comments;
+    store[el.dataset.key] = store[el.dataset.key].filter((c) => String(c.id) !== el.dataset.id);
     save();
     render();
+  } else if (act === 'publish') publish(el.dataset.key, el.dataset.id);
+  else if (act === 'export') exportComments();
+  else if (act === 'publish-all') {
+    // 一条一条发，按评论的顺序。
+    // Post the comments one by one, in order.
+    (async () => {
+      for (const [key, list] of Object.entries(S.pending)) {
+        for (const c of [...list]) await publish(key, c.id);
+      }
+    })();
   }
 });
 
@@ -674,6 +759,7 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'wrap') setWrap(e.target.checked);
   if (e.target.dataset.act === 'diff') setDiff(e.target.checked);
   if (e.target.dataset.act === 'viewed') setDone(e.target.dataset.id, e.target.checked);
+  if (e.target.dataset.act === 'import' && e.target.files[0]) importComments(e.target.files[0]);
 });
 
 // 输入时只改数据，不重画页面，这样输入框不会失去焦点

@@ -17,7 +17,9 @@ The context contains the PR description, the tier of each file, and the code wit
 - Write each branch that the example does not take as its own step with kind "branch". Say when the branch runs and what happens. Cover every if, throw, catch, and early return.
 - Use kind "new" for an entry point or call that this PR adds.
 - Use kind "note" for a problem you found while reading. Say in the text: "Found by reading the code. Not tested." Do not write a note when there is no problem.
-- The tool splits added code in detail and entry files into paragraphs at blank lines. Each paragraph must overlap the line range of a step. Paragraphs with only imports, brackets, or comments are exempt. The tool checks coverage and lists missed paragraphs on the page.
+- The tool splits added code in detail and entry files into paragraphs at blank lines. Each paragraph must overlap the line range of a step. Paragraphs with only imports, brackets, or comments are exempt.
+- Deleted code is checked too. The position of each deletion (the line after the deleted lines, and the line before it) must be in the line range of a step. The text of that step tells what was deleted and what happens without it.
+- The tool checks coverage and lists the missed paragraphs and deletions on the page.
 
 # Example data
 

@@ -40,9 +40,9 @@ export async function serve(page, { port = 4173, status = false } = {}) {
   // The token is random for each start. Only the page from serve contains it. Other websites cannot read this page, so they cannot get the token.
   const token = crypto.randomBytes(16).toString('hex');
   const html = renderHtml(page, { serve: true, status, token });
-  // 只接受这两个 Host。这样，把自己的域名解析到 127.0.0.1 的网站（DNS 重绑定）也会被拒绝。
-  // Accept only these two Host values. This also rejects a website that points its own domain to 127.0.0.1 (DNS rebinding).
-  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  // 只接受 127.0.0.1 和 localhost 两个 Host，端口在启动后确定。这样，把自己的域名解析到 127.0.0.1 的网站（DNS 重绑定）也会被拒绝。
+  // Accept only the Hosts 127.0.0.1 and localhost. The port is known after the start. This also rejects a website that points its own domain to 127.0.0.1 (DNS rebinding).
+  let hosts = new Set();
 
   // 开启状态检查时，先把检查设为没有通过
   // When the status check is on, first set it to pending.
@@ -83,6 +83,29 @@ export async function serve(page, { port = 4173, status = false } = {}) {
     }
   });
 
-  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${port}/`, server };
+  // 端口被占用时（例如另一个审核页还开着），依次试后面的端口，最多试 10 个。
+  // If the port is in use (for example by another review page), try the next ports, up to 10.
+  let at = port;
+  for (;; at++) {
+    try {
+      await listen(server, at);
+      break;
+    } catch (e) {
+      if (e.code !== 'EADDRINUSE' || at >= port + 9) throw e;
+    }
+  }
+  hosts = new Set([`127.0.0.1:${at}`, `localhost:${at}`]);
+  return { url: `http://127.0.0.1:${at}/`, server };
+}
+
+// 在 127.0.0.1 的一个端口上开始监听。端口被占用时 Promise 失败。
+// Start to listen on one port of 127.0.0.1. The promise fails if the port is in use.
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
 }

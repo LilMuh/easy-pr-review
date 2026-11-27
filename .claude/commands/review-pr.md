@@ -16,10 +16,13 @@ argument-hint: <PR 链接>
 6. 按 schema 写出 `<dir>/flows.json`。行号用 head 上的行号，也就是 context.md 和 `<dir>/src/` 中的行号。
 7. 等第 2 步的命令结束。命令失败时，告诉用户原因，然后照样做下一步。代码审查不是必须的步骤。
 8. 运行 `node bin/cli.js render <dir>`。
-   - 输出中有“问题”时，按提示修改 flows.json 中的 file 或 anchor。
-   - 覆盖检查列出没有归类的新增段时，把这些段加进合适的步骤，或者新增一步。
-   - 改完后再运行 render，直到没有问题，覆盖检查通过。
-9. 告诉用户三件事：
-   - 审核页的路径 `<dir>/review.html`。
+   - 输出中有“问题”时，按提示修改 flows.json 中的 file、start、end 或 anchor。anchor 出现多次时，改成只出现一次的那一行原文，或者改正 start。
+   - 覆盖检查列出没有归类的新增段或删除时，把它们加进合适的步骤，或者新增一步。删除要在 text 中说明删掉了什么。
+   - 覆盖检查列出“没有检查”的文件时，flows.json 不能修好它。重新运行 prepare 一次；还是这样时，在第 10 步告诉用户这些文件要在 GitHub 上直接看。
+   - 改完后再运行 render，直到没有问题，覆盖检查通过（只剩“没有检查”的文件时，可以停下）。
+9. 在后台运行 `node bin/cli.js serve <dir>`。这个命令在浏览器中打开审核页，页面上写的评论会发到 GitHub。不加 `--status`，所以它不改 PR 的状态检查。
+10. 告诉用户四件事：
+   - 审核页已经在浏览器中打开，地址是 serve 输出的“审核页：”后面的地址。关掉这个会话后，这个地址不能再用；这时打开 `<dir>/review.html`，或者再运行一次 serve。
    - 代码审查的结果：问题数，以及成立、存疑、不成立各几个。
-   - 要把评论发到 GitHub 时，运行 `node bin/cli.js serve <dir>`。要开启状态检查时，加 `--status`。
+   - 覆盖检查中“没有检查”的文件（如果有），这些文件要在 GitHub 上直接看。
+   - 要开启状态检查时，停掉 serve，然后运行 `node bin/cli.js serve <dir> --status`。
