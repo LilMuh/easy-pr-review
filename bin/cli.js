@@ -93,7 +93,11 @@ async function runCodeReview(dir) {
 // The serve command: start the local server, then print the address of the review page.
 async function startServer(dir, args) {
   const { page } = buildPage(dir, JSON.parse(fs.readFileSync(path.join(dir, 'flows.json'), 'utf8')));
-  const { url } = await serve(page, { port: Number(args.port || 4173), status: Boolean(args.status) });
+  // --port 后面没有值时，args.port 是 true。不是 1 到 65535 的整数时，报错退出。
+  // If --port has no value, args.port is true. Stop with an error if it is not an integer from 1 to 65535.
+  const port = args.port === undefined ? 4173 : Number(args.port);
+  if (args.port === true || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port 要填 1 到 65535 之间的整数，例如 --port 4173。');
+  const { url } = await serve(page, { port, status: Boolean(args.status) });
   console.log(`审核页：${url}`);
   if (!args['no-open']) openBrowser(url);
   console.log(args.status ? '状态检查已经设为没有通过。全部看完后，页面把它设为通过。' : '按 Ctrl+C 停止。');

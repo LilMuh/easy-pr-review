@@ -94,8 +94,11 @@ export async function serve(page, { port = 4173, status = false } = {}) {
       if (e.code !== 'EADDRINUSE' || at >= port + 9) throw e;
     }
   }
-  hosts = new Set([`127.0.0.1:${at}`, `localhost:${at}`]);
-  return { url: `http://127.0.0.1:${at}/`, server };
+  // 用实际监听的端口。port 为 0 时，系统分配的端口和 at 不同。
+  // Use the port that the server listens on. With port 0, the system picks a port that is not at.
+  const real = server.address().port;
+  hosts = new Set([`127.0.0.1:${real}`, `localhost:${real}`]);
+  return { url: `http://127.0.0.1:${real}/`, server };
 }
 
 // 在 127.0.0.1 的一个端口上开始监听。端口被占用时 Promise 失败。

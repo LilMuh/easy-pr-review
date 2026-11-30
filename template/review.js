@@ -20,9 +20,11 @@ const saved = load();
 // S is the page state. open holds the expanded items. pos holds the current step of each flow. draft is the comment being written. focus is the debugger that gets the focus back.
 // comments 是显示的评论：serve 时来自 GitHub，否则来自这个浏览器。pending 是 serve 时还没有发到 GitHub 的本地评论。
 // comments holds the shown comments: from GitHub with serve, otherwise from this browser. pending holds the local comments that are not on GitHub yet, with serve.
+// posted 记下已经发出的本地评论（"key#本地 id"）。发出后评论带的是 GitHub 的 id，所以导入时要用它去重。
+// posted holds the local comments that were posted, as "key#local id". A posted comment has a GitHub id, so import uses this list to skip it.
 const S = {
   done: saved.done || {}, open: saved.open || {}, pos: saved.pos || {}, seen: saved.seen || {},
-  comments: SERVE ? {} : (saved.comments || {}), pending: SERVE ? (saved.comments || {}) : {},
+  comments: SERVE ? {} : (saved.comments || {}), pending: SERVE ? (saved.comments || {}) : {}, posted: saved.posted || [],
   draft: null, statusSent: false, focus: null, importError: '',
 };
 // FP 是每一项现在的指纹。isDone 检查勾「已看」时的指纹和现在的指纹相同。
@@ -45,6 +47,7 @@ function save() {
   const known = Object.fromEntries(D.flows.map((f) => [f.id, f.steps.map((s) => s.fp)]));
   const data = { done: S.done, open: S.open, pos: S.pos, seen: S.seen, known };
   data.comments = SERVE ? S.pending : S.comments;
+  data.posted = S.posted;
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
 }
 
@@ -586,6 +589,7 @@ async function publish(key, id) {
   render();
   try {
     (S.comments[key] ||= []).push(await postComment(key, c.body));
+    S.posted.push(mark);
     S.pending[key] = S.pending[key].filter((x) => x !== c);
     if (!S.pending[key].length) delete S.pending[key];
   } catch (e) {
@@ -616,7 +620,7 @@ async function importComments(file) {
     const doc = JSON.parse(await file.text());
     if (doc.pr !== KEY || !doc.comments) throw new Error(T.importWrongPr);
     for (const [key, list] of Object.entries(doc.comments)) {
-      const have = new Set((S.pending[key] || []).map((c) => String(c.id)));
+      const have = new Set([...(S.pending[key] || []).map((c) => String(c.id)), ...S.posted.filter((m) => m.startsWith(`${key}#`)).map((m) => m.slice(key.length + 1))]);
       for (const c of list) if (!have.has(String(c.id))) (S.pending[key] ||= []).push({ id: c.id, author: c.author, body: c.body, when: c.when });
     }
   } catch (e) {
@@ -660,6 +664,9 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.dataset.act === 'viewed') return;
   const act = el.dataset.act;
+  // 导入的错误提示只显示到下一次操作。
+  // The import error shows only until the next action.
+  S.importError = '';
   if (act === 'toggle') {
     // 按按钮现在的状态取反。有些项默认展开，S.open 中没有记录。
     // Flip the current state of the button. Some items are open by default and have no record in S.open.

@@ -293,6 +293,19 @@ test('serve 的端口被占用时，用下一个端口', async () => {
   }
 });
 
+test('serve 用实际监听的端口生成地址和 Host', async () => {
+  // port 为 0 时，系统分配一个端口
+  // With port 0, the system picks a port.
+  const { server, url } = await serve(fixture('def f():\n    return 1\n'), { port: 0 });
+  try {
+    const port = server.address().port;
+    assert.equal(url, `http://127.0.0.1:${port}/`);
+    assert.equal((await fetch(url)).status, 200);
+  } finally {
+    server.close();
+  }
+});
+
 test('resolveLanguage 读 language 的值', () => {
   assert.equal(resolveLanguage(undefined), 'zh_CN');
   assert.equal(resolveLanguage(''), 'zh_CN');
