@@ -5,6 +5,9 @@ const SERVE = Boolean(D.mode && D.mode.serve);
 const STATUS = Boolean(D.mode && D.mode.status);
 // serve 每次启动生成的 token。本地服务只接受带这个 token 的请求。
 // serve makes a new token at each start. The local server accepts only requests with this token.
+// SENDING 是正在发到 GitHub 的 pending 评论，值是 "key#id"。它不存进 localStorage，所以重新打开页面后不会卡住。
+// SENDING holds the pending comments that are being posted, as "key#id". It is not saved to localStorage, so the page does not get stuck after a reload.
+const SENDING = new Set();
 const API_HEADERS = { 'Content-Type': 'application/json', 'X-EPR-Token': (D.mode && D.mode.token) || '' };
 
 // 审查进度按 PR 保存，按指纹判断是否还有效。done 记下勾「已看」时的指纹，seen 记下看过的步骤的指纹。
@@ -197,7 +200,7 @@ function threadHtml(key, label, lineText) {
       const { text, sug } = splitSuggestion(c.body);
       html += `<div class="cm"><span class="avatar" aria-hidden="true">${esc((c.author || '?')[0].toUpperCase())}</span><div class="body">
         <div class="meta"><b>${esc(c.author)}</b><span class="when">${esc(c.when)}</span>${c.url ? `<a class="when" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub</a>` : ''}
-        ${c.pending ? `<span class="tag">${T.pending}</span><button type="button" class="btn" data-act="publish" data-key="${esc(key)}" data-id="${esc(c.id)}">${T.publish}</button>` : ''}
+        ${c.pending ? `<span class="tag">${T.pending}</span><button type="button" class="btn" data-act="publish" data-key="${esc(key)}" data-id="${esc(c.id)}" ${SENDING.has(`${key}#${c.id}`) ? 'disabled' : ''}>${T.publish}</button>` : ''}
         ${!SERVE || c.pending ? `<button type="button" class="link-btn" data-act="del" data-key="${esc(key)}" data-id="${esc(c.id)}"${c.pending ? ' data-pending="1"' : ''}>${T.del}</button>` : ''}</div>
         ${c.error ? `<span class="err">${esc(c.error)}</span>` : ''}
         ${text ? `<div class="text">${esc(text)}</div>` : ''}
@@ -216,7 +219,7 @@ function threadHtml(key, label, lineText) {
         ${d.sug ? `<span class="muted" style="font-size:12px">${T.sugLabel(label)}</span><textarea rows="2" id="draft-code" class="code-in" aria-label="${T.sugTitle}">${esc(d.code)}</textarea>` : ''}
         <div class="actions"><span class="err" id="draft-err">${esc(d.error || '')}</span>
           <button type="button" class="btn" data-act="cancel">${T.cancel}</button>
-          <button type="button" class="btn primary" data-act="submit" id="draft-submit" ${!d.body.trim() && !d.sug ? 'disabled' : ''}>${T.submit}</button></div>
+          <button type="button" class="btn primary" data-act="submit" id="draft-submit" ${(!d.body.trim() && !d.sug) || d.sending ? 'disabled' : ''}>${T.submit}</button></div>
       </div></div></div>`;
   }
   return html;
@@ -536,13 +539,19 @@ function setDone(id, on) {
 // Send the comment being written. With serve, it goes to GitHub. Otherwise it stays in localStorage.
 async function submitDraft() {
   const d = S.draft;
+  // 请求还没有返回时，再点一次不发第二条。
+  // While the request has not returned, another click does not post a second comment.
+  if (d.sending) return;
   const body = d.body.trim() + (d.sug ? `\n\n\`\`\`suggestion\n${d.code}\n\`\`\`` : '');
   let comment;
   if (SERVE) {
+    d.sending = true;
+    render();
     try {
       comment = await postComment(d.key, body);
     } catch (e) {
       d.error = T.postFail + e.message;
+      d.sending = false;
       render();
       return;
     }
@@ -569,13 +578,20 @@ async function postComment(key, body) {
 // Post one local comment to GitHub. On success it moves from pending to comments. On a failure, the reason shows below the comment.
 async function publish(key, id) {
   const c = (S.pending[key] || []).find((x) => String(x.id) === String(id));
-  if (!c) return;
+  // 这一条正在发时，再点一次不发第二条。
+  // While this comment is being posted, another click does not post it again.
+  const mark = `${key}#${id}`;
+  if (!c || SENDING.has(mark)) return;
+  SENDING.add(mark);
+  render();
   try {
     (S.comments[key] ||= []).push(await postComment(key, c.body));
     S.pending[key] = S.pending[key].filter((x) => x !== c);
     if (!S.pending[key].length) delete S.pending[key];
   } catch (e) {
     c.error = T.postFail + e.message;
+  } finally {
+    SENDING.delete(mark);
   }
   save();
   render();
@@ -769,7 +785,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'draft-body') S.draft.body = e.target.value;
   if (e.target.id === 'draft-code') S.draft.code = e.target.value;
   const btn = document.getElementById('draft-submit');
-  if (btn) btn.disabled = !S.draft.body.trim() && !S.draft.sug;
+  if (btn) btn.disabled = (!S.draft.body.trim() && !S.draft.sug) || Boolean(S.draft.sending);
 });
 
 // 键盘单步。焦点在调试器中时，→ 和 j 走到下一步，← 和 k 回到上一步。焦点在输入框中时，按键用于输入，不单步。
