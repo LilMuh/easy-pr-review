@@ -19,7 +19,8 @@ argument-hint: <PR 链接>
    - 输出中有“问题”时，按提示修改 flows.json 中的 file 或 anchor。
    - 覆盖检查列出没有归类的新增段时，把这些段加进合适的步骤，或者新增一步。
    - 改完后再运行 render，直到没有问题，覆盖检查通过。
-9. 告诉用户三件事：
+9. 在浏览器中打开 `<dir>/review.html`。macOS 用 `open`，Linux 用 `xdg-open`，Windows 用 `start ""`。
+10. 告诉用户三件事：
    - 审核页的路径 `<dir>/review.html`。
    - 代码审查的结果：问题数，以及成立、存疑、不成立各几个。
    - 要把评论发到 GitHub 时，运行 `node bin/cli.js serve <dir>`。要开启状态检查时，加 `--status`。
